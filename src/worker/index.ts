@@ -1,3 +1,4 @@
+import {file,upload,stream} from "../api/media"
 import {Hono} from 'hono'
 import {bodyLimit} from 'hono/body-limit'
 import {z} from 'zod'
@@ -39,6 +40,9 @@ app.use('/t/:team/*',async(c,next)=>{
  if(!role)return c.json({error:'No team access'},403)
  c.set('team',t);c.set('role',role);await next()
 })
+app.post("/t/:team/files",upload)
+app.get("/t/:team/files/:key",file)
+app.post("/t/:team/stream/:game",stream)
 app.get('/t/:team/workspace',workspace)
 app.post('/t/:team/records/:action',record)
 app.all('/t/:team/g/:game/:task',async c=>{
