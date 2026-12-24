@@ -47,6 +47,7 @@
     "verify": "npm run check && npm test && npm run build",
     "browser": "node scripts/browser-runner.mjs",
     "backup": "node scripts/database.mjs backup",
-    "restore": "node scripts/database.mjs restore"
+    "restore": "node scripts/database.mjs restore",
+    "onboarding": "node scripts/browser-runner.mjs --fresh"
   }
 }

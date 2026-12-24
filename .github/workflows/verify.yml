@@ -28,6 +28,7 @@ jobs:
       - run: npm run migrate && npm run seed
       - name: Test installed shell, offline replay, reports and responsive navigation
         run: npm run browser
+      - run: npm run onboarding
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: verify

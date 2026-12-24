@@ -60,3 +60,25 @@ test('Role boundaries and composite tenant constraints',()=>{
  assert.throws(()=>d.exec("INSERT INTO rosters VALUES('t','s','p',1,'G')"),/FOREIGN KEY/)
  assert.equal(d.prepare('PRAGMA foreign_key_check').all().length,0);d.close()
 })
+test('SQLite snapshot restores revision and derived score together',async()=>{
+ const {backup}=await import('node:sqlite')
+ const {mkdtempSync,rmSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os')
+ const dir=mkdtempSync(tmpdir()+'/rinkiq-restore-')
+ const from=new DatabaseSync(':memory:')
+ try{
+ from.exec(readFileSync('migrations/0001_teams.sql','utf8'))
+ from.exec(`INSERT INTO users VALUES('u','local@example.org');
+ INSERT INTO teams(id,name,color) VALUES ('t','Test','red');
+ INSERT INTO seasons VALUES ('t','s','Local');
+ INSERT INTO opponents VALUES ('t','v','Visitors');
+ INSERT INTO games(team,id,season,opponent,date,home,kind,minutes,periods,ot) VALUES ('t','g','s','v','2026-01-02',1,'Playoff',20,3,5);`)
+ from.prepare("INSERT INTO event_revisions(team,game,id,rev,op,user,created,data) VALUES ('t','g','p',1,'o','u',1,?)").run(JSON.stringify({...e,player:null,helpers:[]}))
+ await backup(from,dir+'/copy.db')
+ const to=new DatabaseSync(dir+'/copy.db')
+ try{assert.equal(to.prepare('SELECT goals FROM team_stats').get()?.goals,1)
+ assert.equal(to.prepare('SELECT rev FROM game_events').get()?.rev,1)
+ assert.equal(to.prepare('PRAGMA foreign_key_check').all().length,0)}
+ finally{to.close()}
+ }finally{from.close();rmSync(dir,{recursive:true,force:true})}
+})

@@ -1,8 +1,11 @@
-import {preview,build} from 'vite'
+import {preview} from 'vite'
 import {readFileSync} from 'node:fs'
-process.env.D1_ID=readFileSync('.cloudflare/local-id','utf8')
+import {execFileSync} from 'node:child_process'
+const fresh=process.argv.includes('--fresh')
+process.env.D1_ID=fresh?crypto.randomUUID():readFileSync('.cloudflare/local-id','utf8')
+if(fresh)execFileSync('cf',['d1','migrations','apply',process.env.D1_ID,'--local'],{stdio:'inherit'})
 const options={mode:'localdev',preview:{port:4193,strictPort:true,host:'127.0.0.1'}}
 const {createBuilder}=await import('vite')
 await (await createBuilder(options)).buildApp()
 const server=await preview(options)
-try{await import('./browser.mjs')}finally{await server.close()}
+try{await import(fresh?'./onboarding.mjs':'./browser.mjs')}finally{await server.close()}
