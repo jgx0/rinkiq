@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.cloudflare/
+.wrangler/
+.env*
+.dev.vars*
+!.env.example
+*.log
+*.sqlite*
+*.db
+.DS_Store
+coverage/
+playwright-report/
+test-results/
+private/
