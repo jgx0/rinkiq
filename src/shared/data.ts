@@ -6,7 +6,7 @@ export function exportEvents(events:Entry[],team:string){
  return events.map(e=>({...e,team,ice:JSON.stringify(e.ice),helpers:JSON.stringify(e.helpers),xy:JSON.stringify(e.xy),to:JSON.stringify(e.to??null),xg:xg(e),model}))
 }
 export function parseCSV(text:string){
- const result=Papa.parse<Record<string,string>>(text,{header:true,skipEmptyLines:'greedy',transformHeader:h=>h.trim()})
+ const result=Papa.parse<Record<string,string>>(text,{delimiter:',',header:true,skipEmptyLines:'greedy',transformHeader:h=>h.trim()})
  if(result.errors.length)throw Error(result.errors[0].message)
  if(result.data.length<1||result.data.length>1000)throw Error('Choose 1–1,000 rows per file.')
  return result.data

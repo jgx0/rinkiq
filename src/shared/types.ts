@@ -38,5 +38,5 @@ export const mmss=(s:number)=>[Math.floor(s/60),Math.floor(s%60)].map(n=>String(
 export const length=(g:Game,p:number)=>60*(p>g.periods?g.ot:g.minutes)
 export const elapsed=(g:Game,p:number,t:number)=>Math.min(p,g.periods)*g.minutes*60+Math.max(0,p-g.periods)*g.ot*60-t
 export const time=(g:Game,e:Play)=>elapsed(g,e.period,e.clock)
-export const decode=(r:{data:string,seq:number,rev:number,user:string,created:number,game:string,op:string}):Entry=>{const {data,...meta}=r;return {...JSON.parse(data),...meta}}
+export const decode=(r:{data:string,seq:number,rev:number,user:string,created:number,game:string,op:string}):Entry=>{const {data,seq,rev,user,created,game,op}=r;return {...JSON.parse(data),seq,rev,user,created,game,op}}
 export const payload=(e:Entry):Play=>{const {seq,rev,user,created,game,op,...data}=e;return data}
