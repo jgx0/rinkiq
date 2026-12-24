@@ -109,14 +109,14 @@ export function useRoom(user:string,g:Game,lane:string){
  ws.onmessage=msg=>{const b=JSON.parse(msg.data);setPeople(b.people);if(b.refresh||b.seq>s.cursor)void sync()}
  ws.onclose=()=>{if(active){setPeople([]);retry=window.setTimeout(connect,5500)}}
  }
- function resume(){connect();void sync()}
+ function resume(){if(!g.id)return;connect();void sync()}
  function offline(){setOnline(false);ws?.close()}
  async function changed(){await display();void sync()}
  const listeners={online:resume,offline,focus:resume,'rink-sync':changed}
  for(const [k,v] of Object.entries(listeners))window.addEventListener(k,v)
- const timer=setInterval(()=>{if(document.visibilityState==='visible'&&(!ws||ws.readyState!==1||Date.now()-s.last>55000))void sync()},6000)
+ const timer=setInterval(()=>{if(g.id&&document.visibilityState==='visible'&&(!ws||ws.readyState!==1||Date.now()-s.last>55000))void sync()},6000)
  const tick=setInterval(()=>setNow(Date.now()),500)
- resume()
+ if(g.id)resume()
  return ()=>{active=false;clearInterval(timer);clearInterval(tick);clearTimeout(retry);ws?.close();for(const [k,v] of Object.entries(listeners))window.removeEventListener(k,v)}
  },[key,lane])
  const sync=()=>window.dispatchEvent(new Event('rink-sync'))
