@@ -1,8 +1,10 @@
 import {execFileSync} from 'node:child_process'
+import {mkdirSync,writeFileSync} from "node:fs"
 import {event,type Play} from '../src/shared/types'
 const db=process.env.D1_ID!
 if(!db||process.env.CI&&process.env.CLOUDFLARE_API_TOKEN)throw Error("Run via npm run seed locally")
-const query=(sql:string)=>execFileSync('cf',['d1','query',db,'--local','--sql',sql],{encoding:'utf8',maxBuffer:4000000})
+let statements=""
+const query=(sql:string)=>{statements+=sql+"\n"}
 const players=['Owen Reed','Lucas Chen','Jackson Hayes','Kai Bennett','Eli Carter','Noah Kim','Leo Foster','Max Rivera','Evan Park','Theo Lane','Aiden Walker','Connor Brooks','Drew Baker','Cole Adams','Liam Ross','Julian Bell','Mateo Diaz','Ben Miller']
 const numbers=[2,4,7,9,11,12,14,16,17,19,21,23,24,26,28,30,31,88]
 const rivals=['Lakeview Falcons','North Bay Bears','Summit Wolves','Glacier Kings','Portland Lynx','Metro Foxes']
@@ -36,4 +38,7 @@ for(let j=0;j<13;j++){
  }
  if(sql)query(sql)
 }
+mkdirSync(".cloudflare/fixtures",{recursive:true})
+writeFileSync(".cloudflare/fixtures/0001_demo.sql",statements)
+execFileSync("cf",["d1","migrations","apply",db,"--local","--dir",".cloudflare/fixtures","--table","local_fixtures"],{stdio:"inherit"})
 console.log('Loaded synthetic season with 13 games into local D1.')
