@@ -44,6 +44,9 @@
     "build": "vite build --mode localdev",
     "test": "tsx --test tests/*.test.ts",
     "format": "prettier --write src scripts tests *.ts",
-    "verify": "npm run check && npm test && npm run build"
+    "verify": "npm run check && npm test && npm run build",
+    "browser": "node scripts/browser-runner.mjs",
+    "backup": "node scripts/database.mjs backup",
+    "restore": "node scripts/database.mjs restore"
   }
 }
