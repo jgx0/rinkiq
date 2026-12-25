@@ -31,7 +31,7 @@ try {
   await field('Opponent').fill('Lakeview')
   await btn('Save game').click()
   await btn('Open').click()
-  await page.getByTitle('Shot',{exact:true}).waitFor()
+  await page.getByTitle('Shot', { exact: true }).waitFor()
   await btn('Shifts').click()
   await page.getByText('+ #19 Test Skater').click()
   await page.locator('.bench button').filter({ hasText: '00:00' }).first().waitFor()
@@ -39,14 +39,54 @@ try {
   await field('Player').selectOption({ index: 1 })
   await page.locator('svg.rink').click({ position: { x: 425, y: 120 } })
   await page.getByTitle('Goal', { exact: true }).click()
-  await btn('Save event').click()
+  // Goals now commit directly. Details remain editable from the timeline.
   await page.locator('.feed').getByText('Goal', { exact: true }).waitFor()
   await page.locator('.sync').click()
-  await page.locator('dialog').getByText(/^0 pending/).waitFor()
+  await page
+    .locator('dialog')
+    .getByText(/^0 pending/)
+    .waitFor()
   await btn('Close').click()
   await page.reload()
   await page.locator('.feed').getByText('Goal', { exact: true }).waitFor()
   assert.equal(await page.locator('.score .club>b').first().innerText(), '1')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('.quick').waitFor()
+  const shot = page.getByTitle('Shot', { exact: true })
+  const y = await shot.evaluate((el) => el.getBoundingClientRect().top)
+  assert.ok(
+    (await page.locator('.receipt').boundingBox()).y + 44 < (await page.locator('.mobile').boundingBox()).y,
+  )
+  await page.evaluate(() => {
+    window.captureShift = false
+    const watcher = new MutationObserver(() => {
+      if (document.querySelector('.banner') || /Synchronizing|Syncing|pending/.test(document.body.innerText))
+        window.captureShift = true
+    })
+    watcher.observe(document.body, { childList: true, subtree: true, characterData: true })
+    window.watcher = watcher
+  })
+  await page.getByTitle('#19 Test Skater').click()
+  await shot.click()
+  await page.getByTitle('FO won').click()
+  await page.locator('.receipt').getByText('Faceoff · Won').waitFor()
+  await page.getByTitle('Undo latest event').click()
+  await page.locator('.receipt').getByText('Shot', { exact: true }).waitFor()
+  assert.ok((await page.locator('.receipt').innerText()).includes('#19'))
+  assert.equal(await shot.evaluate((el) => el.getBoundingClientRect().top), y)
+  assert.equal(
+    await page.evaluate(() => {
+      window.watcher.disconnect()
+      return window.captureShift
+    }),
+    false,
+  )
+  await page.getByTitle('More', { exact: true }).click()
+  await page.getByTitle('Entry', { exact: true }).click()
+  await btn('Controlled').click()
+  await page.locator('.receipt').getByText('Entry · Controlled').waitFor()
+  await page.setViewportSize({ width: 1200, height: 850 })
+  await page.locator('.capture:not(.quick)').waitFor()
   await btn('Coaching').click()
   await btn('Team').click()
   await page.locator('svg.rink').click()

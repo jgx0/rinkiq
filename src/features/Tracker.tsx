@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import {
   Play as PlayIcon,
   Pause,
@@ -25,6 +25,7 @@ import {
   TrendingUp,
   X,
   Activity,
+  Ellipsis,
 } from 'lucide-react'
 import { useApp } from '../frontend/context'
 import { Rink } from '../components/Rink'
@@ -42,7 +43,7 @@ import {
   elapsed,
   payload,
 } from '../shared/types'
-import { compare, shifts } from '../analytics/stats'
+import { compare } from '../analytics/stats'
 import { normalize, shot } from '../models/xg'
 const icons = [
   Target,
@@ -65,7 +66,7 @@ const icons = [
   Timer,
 ]
 const keys = ['S', 'G', 'V', 'F', 'P', 'M', 'B', 'T', 'D', 'E', 'X', 'C', 'R', 'A']
-const modes = ['Basic', 'Advanced', 'Full']
+const modes = ['Quick', 'Basic', 'Advanced', 'Full']
 const names: Record<string, string> = {
   Shot: 'Shot on goal',
   Miss: 'Missed shot',
@@ -136,9 +137,7 @@ export function Score({ controls = true }: { controls?: boolean }) {
     const stat = away ? a.them : a.us
     return (
       <div className={'club ' + (away ? 'away' : '')}>
-        {t.logo && !away ? (
-          <img width="60" src={'/api/t/' + t.id + '/files/' + t.logo} alt="" />
-        ) : null}
+        {t.logo && !away ? <img width="60" src={'/api/t/' + t.id + '/files/' + t.logo} alt="" /> : null}
         <div>
           <small>{!!g.home !== away ? 'Home' : 'Away'}</small>
           <strong>{away ? g.rival : t.name}</strong>
@@ -163,12 +162,29 @@ export function Score({ controls = true }: { controls?: boolean }) {
         >
           {mmss(secs)}
         </button>
-        {editable && c.status !== 'Final' && (
-          <button className="run" disabled={!secs} onClick={toggle} title="Start or pause clock (Space)">
-            {c.running ? <Pause /> : <PlayIcon />}
-            {c.running ? 'Pause' : 'Start clock'}
-          </button>
-        )}
+        {editable &&
+          c.status !== 'Final' &&
+          (!secs && c.period < g.periods + (g.ot ? 1 : 0) ? (
+            <button
+              className="run"
+              onClick={() =>
+                room.clockEdit({
+                  ...c,
+                  period: c.period + 1,
+                  remaining: length(g, c.period + 1),
+                  running: 0,
+                  status: 'Live',
+                })
+              }
+            >
+              {c.period === g.periods ? 'Set OT' : 'Next period'}
+            </button>
+          ) : (
+            <button className="run" disabled={!secs} onClick={toggle} title="Start or pause clock (Space)">
+              {c.running ? <Pause /> : <PlayIcon />}
+              {c.running ? 'Pause' : 'Start clock'}
+            </button>
+          ))}
       </div>
       {team(true)}
     </div>
@@ -396,34 +412,81 @@ export function Feed({ rows, limit = 9 }: { rows: Entry[]; limit?: number }) {
 }
 export function Tracker() {
   const { room, g, t, roster, plays, events, player, lines, modal, close, notify } = useApp()
-  const [mode, setMode] = useState(localStorage.mode || 'Advanced'),
-    [side, sideTo] = useState<Play['side']>('us'),
+  const digits = useRef({ key: '', when: 0 })
+  const [phone, setPhone] = useState(() => matchMedia('(max-width: 790px)').matches)
+  useEffect(() => {
+    const query = matchMedia('(max-width: 790px)')
+    const update = () => setPhone(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  const [preferences, prefer] = useState({
+    phone: localStorage.phoneMode || 'Quick',
+    desk: localStorage.mode || 'Advanced',
+  })
+  const mode = phone ? preferences.phone : preferences.desk
+  const quick = mode === 'Quick'
+  const [side, sideTo] = useState<Play['side']>('us'),
     [who, pick] = useState<string | null>(null),
     [xy, mark] = useState<Point | null>(null),
     [strength, setStrength] = useState<Play['strength']>('5v5'),
-    [flip, reverse] = useState(false),
+    [firstLeft, reverse] = useState(localStorage[g.id + 'left'] === 'yes'),
     [period, setPeriod] = useState(0),
     [bench, show] = useState(false),
     [hidden, hide] = useState<string[]>(JSON.parse(localStorage.buttons || '[]')),
     [redo, setRedo] = useState<string[]>([])
   const c = room.clock,
     clock = remaining(c, room.now),
-    at = elapsed(g, c.period, clock)
+    at = elapsed(g, c.period, clock),
+    flip = (c.period % 2 === 0) !== firstLeft
+  useEffect(() => {
+    mark(null)
+    pick(null)
+    setPeriod(0)
+  }, [c.period])
   const rows = plays.filter((e) => !period || e.period === period)
-  const skaters = roster.map((p) => ({ ...p, ...shifts(plays, { ...g, status: c.status }, p.id, at) })),
-    ice = skaters.filter((p) => p.start !== null).map((p) => p.id)
+  // One pass for the live bench. Detailed per-skater stats belong in reports.
+  const active = new Map<string, number>()
+  for (const e of plays) {
+    if (!e.player || !e.type.startsWith('Shift')) continue
+    const when = elapsed(g, e.period, e.clock)
+    if (when > at) break
+    if (e.type === 'Shift on') active.set(e.player, when)
+    else active.delete(e.player)
+  }
+  const skaters = roster
+    .map((p) => ({ ...p, start: active.get(p.id) ?? null }))
+    .sort((a, b) => a.number - b.number)
+  const ice = [...active.keys()]
   const canWrite = can(t.role, 'track') && room.loaded
   const all = types
-    .slice(0, [5, 13, 18][modes.indexOf(mode)])
+    .slice(0, [18, 5, 13, 18][modes.indexOf(mode)])
     .filter((v) => !hidden.includes(v) && !v.startsWith('Shift'))
-  const recent = [
-    ...new Set(
-      [...plays]
-        .reverse()
-        .map((e) => e.player)
-        .filter(Boolean),
-    ),
-  ].slice(0, 4)
+  const last = room.events.reduce<Entry | undefined>((latest, e) => {
+    if (e.removed) return latest
+    if (!latest || !e.seq || (latest.seq && e.seq > latest.seq)) return e
+    return latest
+  }, undefined)
+  function selectPlayer(id: string | null) {
+    sideTo('us')
+    pick(who === id ? null : id)
+  }
+  const jerseys = skaters.map((p) => (
+    <button
+      key={p.id}
+      title={'#' + p.number + ' ' + p.name}
+      aria-label={'Select #' + p.number + ' ' + p.name}
+      aria-pressed={who === p.id}
+      className={active.has(p.id) ? 'on-ice' : ''}
+      onClick={() => {
+        selectPlayer(p.id)
+        close()
+      }}
+    >
+      {p.number}
+      <small>{p.name.split(' ').at(-1)}</small>
+    </button>
+  ))
   function draft(type: Play['type']): Play {
     const team = type === 'Save' ? (side === 'us' ? 'them' : 'us') : side
     return {
@@ -441,39 +504,110 @@ export function Tracker() {
     }
   }
   function reset() {
+    digits.current.key = ''
     mark(null)
     pick(null)
     setRedo([])
   }
-  function record(type: Play['type']) {
+  function savePlay(e: Play) {
+    if (!canWrite) return
+    void room.commit(e).catch(() => notify('Could not save to this device. Check available storage.'))
+    reset()
+    close()
+  }
+  function record(type: Play['type'], result?: Play['result'], minutes?: number) {
     if (!canWrite) return
     const e = draft(type)
-
-    if (['Goal', 'Faceoff', 'Penalty', 'Pass', 'Observation', 'Entry', 'Exit'].includes(type)) {
-      modal('Record ' + type.toLowerCase(), <Editor value={e} base={0} done={reset} />)
+    const details = () => modal('Record ' + type.toLowerCase(), <Editor value={e} base={0} done={reset} />)
+    if (type === 'Observation') return details()
+    if (result) return savePlay({ ...e, result })
+    if (minutes) return savePlay({ ...e, minutes })
+    const choices: Partial<Record<Play['type'], NonNullable<Play['result']>[]>> = {
+      Faceoff: ['Won', 'Lost'],
+      Entry: ['Controlled', 'Dump', 'Failed'],
+      Exit: ['Controlled', 'Dump', 'Failed'],
+      Pass: ['Complete', 'Incomplete'],
+    }
+    if (choices[type] || type === 'Penalty') {
+      // Freeze the timestamp, side and on-ice players at the first tap.
+      modal(
+        type + ' · ' + mmss(e.clock),
+        <div className="stack">
+          <div className="row outcomes">
+            {type === 'Penalty'
+              ? [2, 4, 5, 10].map((n) => (
+                  <button key={n} onClick={() => savePlay({ ...e, minutes: n })}>
+                    {n} min
+                  </button>
+                ))
+              : choices[type]?.map((v) => (
+                  <button key={v} onClick={() => savePlay({ ...e, result: v })}>
+                    {v}
+                  </button>
+                ))}
+          </div>
+          <button onClick={details}>More details</button>
+        </div>,
+      )
       return
     }
-    void room.commit(e)
-    reset()
+    savePlay(e)
   }
+  function action(k: Play['type'], label: string = k, outcome?: Play['result'], minutes?: number) {
+    const i = types.indexOf(k),
+      Icon = icons[i]
+    return (
+      <button
+        key={label}
+        title={label}
+        disabled={!canWrite}
+        onClick={() => record(k, outcome, minutes)}
+        className={'action a' + i}
+      >
+        <Icon />
+        {label}
+        {!quick && keys[i] && <kbd>{outcome === 'Won' ? 'W' : outcome === 'Lost' ? 'L' : keys[i]}</kbd>}
+      </button>
+    )
+  }
+  const primary: Play['type'][] = ['Shot', 'Goal', 'Save', 'Miss', 'Block', 'Penalty', 'Faceoff']
+  const controls = all.flatMap((k) =>
+    k === 'Faceoff' ? [action(k, 'FO won', 'Won'), action(k, 'FO lost', 'Lost')] : [action(k)],
+  )
+  const quickControls = primary
+    .filter((k) => all.includes(k))
+    .flatMap((k) =>
+      k === 'Faceoff'
+        ? [action(k, 'FO won', 'Won'), action(k, 'FO lost', 'Lost')]
+        : [k === 'Penalty' ? action(k, '2 min', undefined, 2) : action(k)],
+    )
+  const changes = (
+    <>
+      <button title="Undo latest event" disabled={!canWrite || !last} className="square" onClick={undo}>
+        <Undo2 />
+      </button>
+      <button title="Redo" disabled={!canWrite || !redo.length} className="square" onClick={restore}>
+        <Redo2 />
+      </button>
+    </>
+  )
   async function substitution(ids: string[], remove = false) {
     const active = ids.filter((id) => ice.includes(id))
     const leaving = remove ? active : [],
       joining = remove ? [] : ids.filter((i) => !ice.includes(i))
     if (ice.length + joining.length - leaving.length > 7)
       return notify('Take players off before adding this unit.')
-    for (const id of [...leaving, ...joining])
-      await room.commit({
+    setRedo([])
+    await room.importPlays(
+      [...leaving, ...joining].map((id) => ({
         ...draft(leaving.includes(id) ? 'Shift off' : 'Shift on'),
         side: 'us',
         player: id,
         xy: null,
-      })
+      })),
+    )
   }
   function undo() {
-    const last = [...events]
-      .filter((e) => !e.removed)
-      .sort((a, b) => (b.seq || Infinity) - (a.seq || Infinity))[0]
     if (last) {
       void room.commit({ ...payload(last), removed: true }, last.rev)
       setRedo([...redo, last.id])
@@ -489,13 +623,15 @@ export function Tracker() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
+        e.repeat ||
+        e.altKey ||
         !canWrite ||
         document.querySelector('dialog') ||
         /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)
       )
         return
       if (e.metaKey || e.ctrlKey) {
-        if (e.key === 'z') {
+        if (e.key.toLowerCase() === 'z') {
           e.preventDefault()
           e.shiftKey ? restore() : undo()
         }
@@ -506,6 +642,27 @@ export function Tracker() {
         ;(document.querySelector('.run') as HTMLButtonElement)?.click()
         return
       }
+      if (/^\d$/.test(e.key)) {
+        const number = (Date.now() - digits.current.when < 1000 ? digits.current.key : '') + e.key
+        digits.current = { key: number.length === 2 ? '' : number, when: Date.now() }
+        const p = skaters.find((p) => p.number === Number(number))
+        sideTo('us')
+        pick(p?.id ?? null)
+        return
+      }
+      digits.current.key = ''
+      if (e.key === 'Escape') {
+        mark(null)
+        pick(null)
+        return
+      }
+      if (e.key === '[' || e.key === ']') {
+        sideTo(e.key === '[' ? 'us' : 'them')
+        pick(null)
+        return
+      }
+      if (all.includes('Faceoff') && ['W', 'L'].includes(e.key.toUpperCase()))
+        return record('Faceoff', e.key.toUpperCase() === 'W' ? 'Won' : 'Lost')
       const k = types[keys.indexOf(e.key.toUpperCase())]
       if (all.includes(k)) record(k)
     }
@@ -513,13 +670,19 @@ export function Tracker() {
     return () => document.removeEventListener('keydown', key)
   })
   return (
-    <div className="stack">
+    <div className={'stack capture' + (quick ? ' quick' : '')}>
       <Score />
       <div className="tracking">
         <section className="stack">
           <div className="panel map">
             <header>
               <h2>Shot map</h2>
+              <span className="direction" title={t.name + ' attacks ' + (flip ? 'left' : 'right')}>
+                {flip ? '← ' : ''}Attack{!flip ? ' →' : ''}
+              </span>
+              <button className="clear-location" disabled={!xy} onClick={() => mark(null)}>
+                <X /> Clear
+              </button>
               <div className="seg">
                 {[0, ...Array.from({ length: Math.max(c.period, g.periods) }, (_, i) => i + 1)].map((x) => (
                   <button key={x} onClick={() => setPeriod(x)} className={period === x ? 'picked' : ''}>
@@ -531,7 +694,8 @@ export function Tracker() {
                 className="square"
                 title="Switch ends"
                 onClick={() => {
-                  reverse(!flip)
+                  localStorage[g.id + 'left'] = !firstLeft ? 'yes' : 'no'
+                  reverse(!firstLeft)
                   mark(null)
                 }}
               >
@@ -565,11 +729,16 @@ export function Tracker() {
           </div>
           <div className="panel actions">
             <header>
-              <h2>Record event</h2>
+              <h2>{quick ? 'Quick capture' : 'Record event'}</h2>
               <select
                 aria-label="Tracking mode"
                 value={mode}
-                onChange={(e) => setMode((localStorage.mode = e.target.value))}
+                onChange={(e) => {
+                  const value = e.target.value
+                  localStorage[phone ? 'phoneMode' : 'mode'] = value
+                  prefer({ ...preferences, [phone ? 'phone' : 'desk']: value })
+                  setPeriod(0)
+                }}
               >
                 {modes.map((m) => (
                   <option key={m}>{m}</option>
@@ -615,21 +784,25 @@ export function Tracker() {
                   <button
                     key={k}
                     className={side === k ? 'picked' : ''}
+                    aria-pressed={side === k}
+                    title={k === 'us' ? t.name + ' ( [ )' : g.rival + ' ( ] )'}
                     onClick={() => {
                       sideTo(k)
                       pick(null)
                     }}
                   >
                     <i />
-                    {k === 'us' ? t.name : g.rival}
+                    <span>{k === 'us' ? t.name : g.rival}</span>
                   </button>
                 ))}
               </div>
               <select
                 aria-label="Player"
                 value={who || ''}
-                disabled={side === 'them'}
-                onChange={(e) => pick(e.target.value || null)}
+                onChange={(e) => {
+                  sideTo('us')
+                  pick(e.target.value || null)
+                }}
               >
                 <option value="">Select player</option>
                 {roster.map((p) => (
@@ -648,37 +821,76 @@ export function Tracker() {
                 ))}
               </select>
             </div>
+            {!!skaters.length && (
+              <div className="shirt-row">
+                <button
+                  className="shirts-toggle"
+                  title="Choose player by number"
+                  onClick={() => modal('Choose player', <div className="shirts picker">{jerseys}</div>)}
+                >
+                  <Users />
+                  {who ? '#' + player(who)?.number : 'Player'}
+                </button>
+                <div className="shirts strip">{jerseys}</div>
+              </div>
+            )}
             <div className="buttons">
-              {all.map((k) => {
-                const i = types.indexOf(k),
-                  Icon = icons[i]
-                return (
+              {quick ? (
+                <>
+                  {quickControls}
                   <button
-                    key={k}
-                    title={k}
+                    className="action"
                     disabled={!canWrite}
-                    onClick={() => record(k)}
-                    className={'action a' + i}
+                    onClick={() =>
+                      modal(
+                        'More events',
+                        <div className="buttons extra">
+                          {all.filter((k) => !primary.includes(k) || k === 'Penalty').map((k) => action(k))}
+                        </div>,
+                      )
+                    }
                   >
-                    <Icon />
-                    {k}
-                    <kbd>{keys[i]}</kbd>
+                    <Ellipsis />
+                    More
                   </button>
-                )
-              })}
+                </>
+              ) : (
+                controls
+              )}
             </div>
-            {side === 'us' && (
-              <div className="recent">
-                Recent{' '}
-                {recent.map((id) => (
-                  <button
-                    key={id}
-                    className={id === who ? 'chosen' : ''}
-                    onClick={() => pick(who === id ? null : id)}
-                  >
-                    #{player(id)?.number} {player(id)?.name.split(' ').at(-1)}
-                  </button>
-                ))}
+            {!quick && (
+              <small className="keyhint">Type a jersey number · [ / ] team · Space clock · Esc clear</small>
+            )}
+            {quick && (
+              <div className="receipt">
+                <button
+                  disabled={!canWrite || !last}
+                  onClick={() =>
+                    last && modal('Edit event', <Editor value={payload(last)} base={last.rev} />)
+                  }
+                >
+                  {last ? (
+                    <>
+                      <b>
+                        {last.type}
+                        {last.result ? ' · ' + last.result : ''}
+                        {last.minutes ? ' · ' + last.minutes + ' min' : ''}
+                      </b>
+                      <small>
+                        {last.player
+                          ? '#' + player(last.player)?.number
+                          : last.side === 'us'
+                            ? t.name
+                            : g.rival}{' '}
+                        · P{last.period} {mmss(last.clock)}
+                        {last.type === 'Goal' && last.side === 'us' ? ' · Assists' : ''}
+                      </small>
+                    </>
+                  ) : (
+                    <span>No events yet</span>
+                  )}
+                </button>
+                {changes}
               </div>
             )}
           </div>
@@ -686,17 +898,7 @@ export function Tracker() {
         <section className="panel log">
           <header>
             <h2>{bench ? 'Bench' : 'Event feed'}</h2>
-            <button
-              title="Undo latest event"
-              disabled={!canWrite || !plays.length}
-              className="square"
-              onClick={undo}
-            >
-              <Undo2 />
-            </button>
-            <button title="Redo" disabled={!canWrite || !redo.length} className="square" onClick={restore}>
-              <Redo2 />
-            </button>
+            {!quick && changes}
           </header>
           <div className="seg tabs">
             <button className={!bench ? 'picked' : ''} onClick={() => show(false)}>

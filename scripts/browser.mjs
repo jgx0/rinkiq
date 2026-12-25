@@ -32,10 +32,14 @@ try {
   const initial = await total()
   const syncDetails = async (count) => {
     await page.locator('.sync').click()
-    await page.locator('dialog').getByText(new RegExp('^' + count + ' pending')).waitFor()
-    await page.getByLabel('Close',{exact:true}).click()
+    await page
+      .locator('dialog')
+      .getByText(new RegExp('^' + count + ' pending'))
+      .waitFor()
+    await page.getByLabel('Close', { exact: true }).click()
   }
-  const position = async () => (await page.getByTitle('Shot',{exact:true}).boundingBox()).y
+  const position = async () =>
+    page.getByTitle('Shot', { exact: true }).evaluate((el) => el.getBoundingClientRect().top + scrollY)
   const startY = await position()
   await c.setOffline(true)
   await page.getByTitle('Shot', { exact: true }).click()

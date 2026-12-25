@@ -90,8 +90,11 @@ export function project(s: Snapshot, jobs: Awaited<ReturnType<typeof pending>>, 
       continue
     }
     const { data, base, op } = job.action
-    if ((events.get(data.id)?.rev ?? 0) <= base)
+    if ((events.get(data.id)?.rev ?? 0) <= base) {
+      // Preserve queue order even for an offline edit of an older event.
+      events.delete(data.id)
       events.set(data.id, { ...data, rev: base + 1, user: 'pending', created: Date.now(), seq: 0, game, op })
+    }
   }
   return { clock, events: [...events.values()] }
 }

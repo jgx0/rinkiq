@@ -431,6 +431,9 @@ function Shell(
         </aside>
         <main>
           <div className="topbar">
+            <button className="capture-menu square" aria-label="Workspace menu" onClick={() => show(true)}>
+              <Menu />
+            </button>
             <h1>{page}</h1>
             {games.length > 0 && (
               <div className="gamechooser">
@@ -533,7 +536,7 @@ function Sync() {
         </select>
       </label>
       <button onClick={room.sync}>
-        <RefreshCw /> {room.problem || !room.online ? "Retry" : "Sync now"}
+        <RefreshCw /> {room.problem || !room.online ? 'Retry' : 'Sync now'}
       </button>
       {!!room.problem && room.count > 0 && <button onClick={room.discard}>Discard first change</button>}
     </div>
