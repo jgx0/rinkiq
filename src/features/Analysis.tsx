@@ -1,3 +1,4 @@
+import { Highlights } from './Highlights'
 import { useState, useEffect, type ReactNode } from 'react'
 import { Printer, Download, Filter, Upload } from 'lucide-react'
 import { useApp } from '../frontend/context'
@@ -125,12 +126,23 @@ export default function Analysis() {
     if (!seasonView && !stamp) return
     ;(async () => {
       const a: Entry[] = []
-      for (const x of stamp ? [g] : games) {
-        if (!active) return
-        if (x.id !== g.id || stamp) a.push(...(await history(t.id, x.id, stamp?.through)))
+      const queue = stamp ? [g] : games.filter((x) => x.id !== g.id)
+      // Bound parallelism so a season report doesn't block on each game sequentially.
+      async function collect() {
+        while (active) {
+          const next = queue.shift()
+          if (!next) return
+          a.push(...(await history(t.id, next.id, stamp?.through)))
+        }
       }
+      await Promise.all(Array.from({ length: 3 }, collect))
       if (active) set(a)
-    })().catch(() => fail('Unable to load the complete sample. Check your connection.'))
+    })().catch(() => {
+      if (active) {
+        active = false
+        fail('Unable to load the complete sample. Check your connection.')
+      }
+    })
     return () => {
       active = false
     }
@@ -346,6 +358,9 @@ export default function Analysis() {
               data. {u.cf + v.cf < 30 ? 'Small sample. ' : ''}A dash means insufficient observations.
             </p>
           </section>
+          {!research && !Object.values(f).some(Boolean) && (
+            <Highlights data={data} games={selectedGames} season={seasonView} />
+          )}
           <div className="grid">
             <section className="panel">
               <header>

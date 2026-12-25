@@ -134,3 +134,36 @@ test('SQLite snapshot restores revision and derived score together', async () =>
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+import { insights, reviewReasons } from '../src/analytics/insights'
+test('Game highlights follow revisions, missing values and corrections', () => {
+  const rows = [
+    e,
+    { ...e, period: 2, side: 'them' as const, type: 'Shot' as const, xy: null },
+    { ...e, period: 2, side: 'them' as const, type: 'Shot' as const, xy: null },
+  ]
+  assert.deepEqual(reviewReasons(rows[1]), ['Location'])
+  assert.deepEqual(reviewReasons({ ...e, player: null, xy: null }), ['Location', 'Scorer'])
+  const values = insights(rows, [g], [], false)
+  assert.equal(values.find((x) => x.label === 'Largest shot gap')?.value, 'P2 · -2')
+  assert.equal(values.find((x) => x.label === 'High danger')?.value, '1–0')
+  assert.deepEqual(insights([{ ...e, removed: true }], [g], [], false), [])
+})
+test('Shot share windows use only final games with observed shots', () => {
+  const games = ['a', 'b', 'c', 'd'].map((id, i) => ({
+    ...g,
+    id,
+    status: i === 3 ? 'Live' : 'Final',
+    date: '2026-11-0' + (i + 1),
+  }))
+  const plays = [
+    { ...e, game: 'a', side: 'them' as const },
+    { ...e, game: 'b' },
+    { ...e, game: 'd', side: 'them' as const },
+  ]
+  assert.equal(insights(plays, games, [], true).find((x) => x.label === 'Shot share')?.value, '100%')
+  assert.equal(
+    insights(plays.slice(1), games, [], true).some((x) => x.label === 'Shot share'),
+    false,
+  )
+})
