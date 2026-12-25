@@ -14,6 +14,7 @@ Each CSV row represents a current event. Import uses the selected game and gener
 | type | Shot, Goal, Save, Faceoff, Penalty, Miss, Block, Takeaway, Giveaway, Entry, Exit, Chance, Rebound, Pass, Shift on, Shift off, Observation or Possession. |
 | side | us or them. Shot events including Save refer to the shooting side. Faceoff result is from the selected side's perspective. |
 | player, helpers, ice | Nullable primary roster ID, up to two assisting IDs, array of tracked on-ice IDs. Empty ice means unknown. |
+| goalie | Optional roster ID for a Save against an opposing shot. A tagged save credits that goalie once and leaves the shooting side unchanged. |
 | xy, to | Nullable normalized [x,y] and pass endpoint. Attacker goes right. Rotate both axes by 180° on a change of ends. Top left is [0,0]. |
 | strength | Personnel from our perspective, e.g. 5v4 or 4v5. |
 | result | Won/Lost, Controlled/Dump/Failed or Complete/Incomplete. |
