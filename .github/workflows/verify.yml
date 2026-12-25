@@ -46,14 +46,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ACCESS_ISSUER: ${{ secrets.ACCESS_ISSUER }}
-          ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
           D1_ID: ${{ secrets.D1_ID }}
           STAGE: ${{ inputs.environment }}
           VERIFIED_SHA: ${{ inputs.verified }}
         run: |
           set -eu
-          : "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}" "${D1_ID:?}" "${ACCESS_ISSUER:?}" "${ACCESS_AUD:?}"
+          : "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}" "${D1_ID:?}"
           if [ "$STAGE" = production ]; then test "$VERIFIED_SHA" = "$GITHUB_SHA"; fi
           npx cf d1 migrations apply "$D1_ID" --mode "$STAGE"
           npx cf deploy --mode "$STAGE" --no-provision

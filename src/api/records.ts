@@ -1,32 +1,8 @@
 import { z } from 'zod'
 import { id, label, roles, color, can, uid } from '../shared/types'
-import { stmt, audit, type C } from './auth'
+import { stmt, audit, username, digest, secret, type C } from './auth'
 const text = z.string().trim().min(1).max(2000)
-export const player = z.object({
-  id: id.optional(),
-  name: label,
-  number: z.int().min(0).max(99),
-  hand: z.enum(['L', 'R', 'Unknown']),
-  pos: z.enum(['C', 'LW', 'RW', 'D', 'G', 'F']),
-  season: id,
-})
-export const fixture = z.object({
-  id: id.optional(),
-  season: id,
-  rival: label,
-  date: z.iso.date(),
-  home: z.boolean(),
-  kind: z.enum(['Preseason', 'Regular season', 'Playoff', 'Exhibition']),
-  minutes: z.int().min(1).max(60),
-  periods: z.int().min(1).max(10),
-  ot: z.int().min(0).max(60),
-  notes: z.string().max(1500).default(''),
-  official: z
-    .string()
-    .regex(/^\d{1,2}-\d{1,2}$/)
-    .nullable()
-    .default(null),
-})
+import { player, fixture } from '../shared/forms'
 const schemas = {
   team: z.object({ name: label, color, logo: id.nullable().optional() }),
   season: z.object({ name: label, id: id.optional() }),
@@ -40,7 +16,7 @@ const schemas = {
     id: id.optional(),
   }),
   invite: z.object({
-    email: z.email().toLowerCase(),
+    username,
     role: z.enum(roles).exclude(['owner']).or(z.literal('remove')),
   }),
   note: z.object({
@@ -100,6 +76,7 @@ export async function record(c: C) {
     .parse(many ? raw : [raw])
   const s = (sql: string, ...a: unknown[]) => stmt(c.env.DB, sql, ...a)
   const batch: D1PreparedStatement[] = []
+  let setup: string | undefined
   let key = ''
   for (const row of inputs) {
     const v = row as Record<string, any>
@@ -181,23 +158,61 @@ export async function record(c: C) {
           ),
         )
         break
-      case 'invite':
-        batch.push(
-          s('INSERT OR IGNORE INTO users(id,email) VALUES(?,?)', uid(), v.email),
-          v.role === 'remove'
-            ? s(
-                "DELETE FROM memberships WHERE team=? AND user=(SELECT id FROM users WHERE email=?) AND role!='owner'",
+      case 'invite': {
+        const account = await s(
+          'SELECT user,invited_by_team,password_hash IS NULL AS pending FROM credentials WHERE username=?',
+          v.username,
+        ).first<{ user: string; invited_by_team: string | null; pending: number }>()
+        if (account?.user === c.var.user) return c.json({ error: 'You already own this team.' }, 409)
+        if (account?.pending && account.invited_by_team !== t)
+          return c.json({ error: 'Username unavailable.' }, 409)
+        key = account?.user ?? uid()
+        if (v.role === 'remove') {
+          if (!account) return c.json({ error: 'Unknown team member.' }, 404)
+          batch.push(s("DELETE FROM memberships WHERE team=? AND user=? AND role!='owner'", t, key))
+          if (account.pending)
+            batch.push(
+              s(
+                'DELETE FROM credentials WHERE user=? AND invited_by_team=? AND password_hash IS NULL',
+                key,
                 t,
-                v.email,
-              )
-            : s(
-                `INSERT INTO memberships VALUES(?,(SELECT id FROM users WHERE email=?),?) ON CONFLICT(team,user) DO UPDATE SET role=excluded.role WHERE role!='owner'`,
-                t,
-                v.email,
-                v.role,
               ),
+            )
+          break
+        }
+        if (!account || account.pending) {
+          setup = secret()
+          if (!account)
+            batch.push(
+              s('INSERT INTO users(id,email) VALUES(?,?)', key, key + '@account.invalid'),
+              s(
+                'INSERT INTO credentials(user,username,setup_hash,setup_until,invited_by_team) VALUES(?,?,?,unixepoch()+86400,?)',
+                key,
+                v.username,
+                digest(setup),
+                t,
+              ),
+            )
+          else
+            batch.push(
+              s(
+                'UPDATE credentials SET setup_hash=?,setup_until=unixepoch()+86400 WHERE user=? AND invited_by_team=? AND password_hash IS NULL',
+                digest(setup),
+                key,
+                t,
+              ),
+            )
+        }
+        batch.push(
+          s(
+            "INSERT INTO memberships(team,user,role) VALUES(?,?,?) ON CONFLICT(team,user) DO UPDATE SET role=excluded.role WHERE role!='owner'",
+            t,
+            key,
+            v.role,
+          ),
         )
         break
+      }
       case 'note':
         batch.push(
           v.kind === 'Scouting'
@@ -246,7 +261,7 @@ export async function record(c: C) {
   if (many)
     batch.push(s("INSERT INTO import_jobs VALUES(?,?,?,?,'complete')", t, uid(), action, inputs.length))
   await c.env.DB.batch<Record<string, unknown>>(batch)
-  return c.json({ id: key })
+  return c.json({ id: key, setup })
 }
 export async function workspace(c: C) {
   const t = c.var.team
@@ -267,7 +282,8 @@ export async function workspace(c: C) {
     datasets: 'SELECT * FROM dataset_versions WHERE team=?',
   }
   if (can(c.var.role, 'manage'))
-    q.staff = 'SELECT u.email,m.role FROM memberships m JOIN users u ON u.id=m.user WHERE team=?'
+    q.staff =
+      'SELECT u.username,m.role,u.password_hash IS NULL AS pending FROM memberships m JOIN credentials u ON u.user=m.user WHERE m.team=?'
   const r = await c.env.DB.batch<Record<string, unknown>>(
     Object.values(q).map((sql) => stmt(c.env.DB, sql, t)),
   )

@@ -140,11 +140,12 @@ export type Workspace = {
   diagrams: { id: string; name: string; game: string; data: string }[]
   videos: Video[]
   datasets: { game: string; id: string; name: string; spec: string; through: number }[]
-  staff: { email: string; role: Role }[]
+  staff: { username: string; role: Role; pending: number }[]
 }
 export type Me = {
   user: string
-  email: string
+  username: string
+  expires: number
   teams: Team[]
   files: boolean
   stream: boolean

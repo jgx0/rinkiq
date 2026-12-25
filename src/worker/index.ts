@@ -2,9 +2,10 @@ import { file, upload, stream } from '../api/media'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { identity, audit, stmt, type App } from '../api/auth'
+import { identity, authenticate, logout, audit, stmt, type App } from '../api/auth'
 import { workspace, record } from '../api/records'
 import { can, decode, label, color, uid, id } from '../shared/types'
+export { PasswordGate } from '../durable-objects/PasswordGate'
 export { GameRoom } from '../durable-objects/GameRoom'
 const app = new Hono<App>().basePath('/api')
 app.onError((e, c) => {
@@ -26,24 +27,29 @@ app.use('*', async (c, next) => {
     return c.json({ error: 'Wrong origin' }, 403)
   if (req.method !== 'GET' && req.headers.get('x-rinkiq') !== '1')
     return c.json({ error: 'Missing request header' }, 403)
-  const email = await identity(req, c.env)
-  if (!email) return c.json({ error: 'Sign in with Cloudflare Access' }, 401)
-  if (!(await c.env.LIMIT.limit({ key: email })).success) return c.json({ error: 'Too many requests' }, 429)
-  const db = c.env.DB
-  let user = await stmt(db, 'SELECT id FROM users WHERE email=?', email).first<string>('id')
-  if (!user) {
-    await stmt(db, 'INSERT OR IGNORE INTO users(id,email) VALUES(?,?)', uid(), email).run()
-    user = await stmt(db, 'SELECT id FROM users WHERE email=?', email).first<string>('id')
-  }
-  c.set('user', user!)
-  c.set('email', email)
   await next()
 })
+app.use('/auth/*', bodyLimit({ maxSize: 4096 }))
+app.post('/auth/login', (c) => authenticate(c, 'login'))
+app.post('/auth/activate', (c) => authenticate(c, 'activate'))
+app.post('/auth/logout', logout)
+app.use('*', async (c, next) => {
+  const session = await identity(c)
+  if (!session) return c.json({ error: 'Sign in to RinkIQ.' }, 401)
+  if (!(await c.env.LIMIT.limit({ key: session.user })).success)
+    return c.json({ error: 'Too many requests' }, 429)
+  c.set('user', session.user)
+  c.set('username', session.username)
+  c.set('expires', session.expires)
+  await next()
+})
+app.post('/auth/password', (c) => authenticate(c, 'change'))
 app.use('*', bodyLimit({ maxSize: 8 * 1024 * 1024 }))
 app.get('/me', async (c) =>
   c.json({
     user: c.var.user,
-    email: c.var.email,
+    username: c.var.username,
+    expires: c.var.expires,
     stage: c.env.STAGE,
     files: !!c.env.FILES,
     stream: !!(c.env.STREAM_TOKEN && c.env.STREAM_ACCOUNT),

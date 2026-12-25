@@ -16,12 +16,17 @@ export default defineConfig(({ mode }) => {
         stage === 'local' ? [] : [stage === 'production' ? 'rinkiq.jacobg.co' : 'rinkiq-staging.jacobg.co'],
       assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
       observability: { enabled: true, headSamplingRate: 0.1, redactQueryString: true },
-      exports: { GameRoom: exports.durableObject({ storage: 'sqlite' }) },
+      exports: {
+        PasswordGate: exports.durableObject({ storage: 'sqlite' }),
+        GameRoom: exports.durableObject({ storage: 'sqlite' }),
+      },
       env: {
         DB: bindings.d1({ name, ...(process.env.D1_ID ? { id: process.env.D1_ID } : {}) }),
         STAGE: bindings.text(stage),
-        ISSUER: bindings.text(process.env.ACCESS_ISSUER || ''),
-        AUD: bindings.text(process.env.ACCESS_AUD || ''),
+        SIGN_IN_LIMIT: bindings.rateLimit({
+          namespace: stage === 'production' ? '842233' : '842234',
+          simple: { limit: 12, period: 60 },
+        }),
         LIMIT: bindings.rateLimit({
           namespace: stage === 'production' ? '842231' : '842232',
           simple: { limit: 160, period: 60 },

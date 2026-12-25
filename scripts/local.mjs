@@ -1,3 +1,4 @@
+import { localAccount } from './local-identity.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 mkdirSync('.cloudflare', { recursive: true })
@@ -14,4 +15,5 @@ const r = spawnSync(
       : ['dev', '--mode', 'localdev'],
   { stdio: 'inherit', env: { ...process.env, D1_ID: id } },
 )
+if (cmd === 'migrate' && r.status === 0) localAccount(id)
 process.exit(r.status ?? 1)
