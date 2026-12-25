@@ -233,7 +233,7 @@ export function Editor({ value, base, done }: { value: Play; base: number; done?
       <div className="pair">
         <label>Event{select(e.type, [...types], (v) => patch({ type: v as Play['type'] }))}</label>
         <label>
-          Team
+          {e.type === 'Save' ? 'Shooting team' : 'Team'}
           <select
             value={e.side}
             onChange={(a) =>
@@ -373,6 +373,69 @@ export function Editor({ value, base, done }: { value: Play; base: number; done?
     </form>
   )
 }
+// Saves are stored as attempts by the shooting side.
+const actor = (e: Play) => (e.type === 'Save' ? (e.side === 'them' ? 'us' : 'them') : e.side)
+
+function GoalCredit({ entry }: { entry: Entry }) {
+  const { roster, room, modal, close } = useApp()
+  const [scorer, setScorer] = useState(entry.player)
+  const [assists, setAssists] = useState(entry.helpers)
+  const [busy, setBusy] = useState(false)
+  const updated = { ...payload(entry), player: scorer, helpers: assists }
+  return (
+    <div className="stack">
+      <p>
+        {scorer
+          ? 'Tap up to two assists in order. Tap a selected number again to clear it.'
+          : 'Tap the scorer, then up to two assists.'}
+      </p>
+      <div className="shirts picker">
+        {roster.map((p) => {
+          const goal = p.id === scorer,
+            pos = assists.indexOf(p.id)
+          return (
+            <button
+              key={p.id}
+              aria-pressed={goal || pos >= 0}
+              disabled={busy || (!goal && pos < 0 && !!scorer && assists.length >= 2)}
+              onClick={() => {
+                if (goal) setScorer(null)
+                else if (pos >= 0) setAssists(assists.filter((id) => id !== p.id))
+                else if (!scorer) setScorer(p.id)
+                else setAssists([...assists, p.id])
+              }}
+            >
+              {p.number}
+              <small>{goal ? 'Goal' : pos >= 0 ? 'Assist ' + (pos + 1) : p.name.split(' ').at(-1)}</small>
+            </button>
+          )
+        })}
+      </div>
+      <button
+        disabled={busy}
+        className="primary"
+        onClick={async () => {
+          setBusy(true)
+          try {
+            await room.commit(updated, entry.rev)
+            close()
+          } catch {
+            setBusy(false)
+            alert('Could not save changes on this device.')
+          }
+        }}
+      >
+        Save credits
+      </button>
+      <button
+        disabled={busy}
+        onClick={() => modal('Edit event', <Editor value={updated} base={entry.rev} />)}
+      >
+        Edit full event
+      </button>
+    </div>
+  )
+}
 export function Feed({ rows, limit = 9 }: { rows: Entry[]; limit?: number }) {
   const { t, g, player, modal } = useApp()
   return (
@@ -397,7 +460,7 @@ export function Feed({ rows, limit = 9 }: { rows: Entry[]; limit?: number }) {
                   {names[e.type] || e.type}
                   {e.result ? ' · ' + e.result : ''}
                 </b>
-                <small>{p ? '#' + p.number + ' ' + p.name : e.side === 'us' ? t.name : g.rival}</small>
+                <small>{p ? '#' + p.number + ' ' + p.name : actor(e) === 'us' ? t.name : g.rival}</small>
               </div>
               <div className="stamp">
                 {mmss(e.clock)}
@@ -867,7 +930,10 @@ export function Tracker() {
                 <button
                   disabled={!canWrite || !last}
                   onClick={() =>
-                    last && modal('Edit event', <Editor value={payload(last)} base={last.rev} />)
+                    last &&
+                    (last.type === 'Goal' && last.side === 'us' && roster.length
+                      ? modal('Goal & assists', <GoalCredit entry={last} />)
+                      : modal('Edit event', <Editor value={payload(last)} base={last.rev} />))
                   }
                 >
                   {last ? (
@@ -880,11 +946,11 @@ export function Tracker() {
                       <small>
                         {last.player
                           ? '#' + player(last.player)?.number
-                          : last.side === 'us'
+                          : actor(last) === 'us'
                             ? t.name
                             : g.rival}{' '}
                         · P{last.period} {mmss(last.clock)}
-                        {last.type === 'Goal' && last.side === 'us' ? ' · Assists' : ''}
+                        {last.type === 'Goal' && last.side === 'us' && roster.length ? ' · Assists' : ''}
                       </small>
                     </>
                   ) : (

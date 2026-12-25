@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { Plus, Upload, Pencil, ChevronRight, Download } from 'lucide-react'
 import { StaffAccess, PasswordChange } from './SignIn'
 import { useApp } from '../frontend/context'
-import { can, type Player, type Game, type Line, type Play } from '../shared/types'
-import { player, fixture } from '../shared/forms'
-import { parseCSV, parsePlay, csv, download } from '../shared/data'
+import { can, type Player, type Game, type Line, type Play, mmss } from '../shared/types'
+import { player } from '../shared/forms'
+import { scheduleRow, playRow } from '../shared/imports'
+import { parseCSV, csv, download } from '../shared/data'
 import { api, logout } from '../offline/store'
 import { individual } from '../analytics/stats'
 const gameKinds = ['Regular season', 'Preseason', 'Playoff', 'Exhibition']
@@ -183,62 +184,59 @@ function Unit({ l }: { l?: Line }) {
   )
 }
 export function Importer({ kind }: { kind: 'game' | 'events' }) {
-  const { season, roster, games, events, t, refresh, room, close, notify } = useApp()
-  const [rows, set] = useState<unknown[]>([]),
+  const { season, roster, games, events, t, g, refresh, room, close, notify } = useApp()
+  const [rows, set] = useState<(Play | ReturnType<typeof scheduleRow>)[]>([]),
     [errors, fail] = useState<string[]>([]),
+    [skipped, skip] = useState(0),
     [busy, start] = useState(false)
-  const format =
-    kind === 'game'
-      ? 'rival,date,home,kind,minutes,periods,ot,official'
-      : 'id,type,side,period,clock,strength,player,xy'
-  async function preview(f: File) {
+  async function preview(source: File | string) {
     set([])
     fail([])
-    if (f.size > 2000000) return fail(['Limit 2 MB'])
+    skip(0)
+    start(true)
     try {
-      const a = parseCSV(await f.text()),
-        seen = new Set<string>(),
+      if (typeof source !== 'string' && source.size > 2000000) throw Error('Choose a file under 2 MB.')
+      const text = typeof source === 'string' ? source : await source.text()
+      if (!text.trim()) return
+      const list = parseCSV(text),
+        result: typeof rows = [],
         issues: string[] = []
-      const result = a.map((r, i) => {
+      const seen = new Set(
+        kind === 'game' ? games.map((x) => x.rival.toLowerCase() + x.date) : events.map((e) => e.id),
+      )
+      let duplicates = 0
+      for (const [i, r] of list.entries()) {
         try {
-          if (kind === 'game' && !['true', 'Home', '1', 'false', 'Away', '0'].includes(r.home))
-            throw Error('Invalid home flag')
-          if (kind !== 'events' && r.id) throw Error('Remove IDs when importing new records')
-          const b =
-            kind === 'events'
-              ? parsePlay(r)
-              : fixture.parse({
-                  ...r,
-                  season,
-                  home: ['1', 'true', 'Home'].includes(r.home),
-                  minutes: +r.minutes,
-                  periods: +r.periods,
-                  ot: +r.ot,
-                  official: r.official || null,
-                })
+          const b = kind === 'events' ? await playRow(r, g, t.name, roster) : scheduleRow(r, season)
           const key = 'rival' in b ? b.rival.toLowerCase() + b.date : b.id
-          if (
-            seen.has(key) ||
-            ('rival' in b
-              ? games.some((x) => x.rival.toLowerCase() + x.date === key)
-              : events.some((e) => e.id === key))
-          )
-            throw Error('Duplicate')
+          if (seen.has(key)) {
+            duplicates++
+            continue
+          }
           if (
             'type' in b &&
             [b.player, ...b.ice, ...b.helpers].some((id) => id && !roster.some((p) => p.id === id))
           )
             throw Error('Unknown player ID')
+          result.push(b)
           seen.add(key)
-          return b
-        } catch (e) {
-          issues.push('Row ' + (i + 2) + ' · ' + (e as Error).message.slice(0, 120))
+        } catch (err) {
+          const msg = (err as Error).message
+          issues.push(
+            'Row ' +
+              (i + 2) +
+              ' · ' +
+              (msg.startsWith('[') ? 'Check values and headings' : msg.slice(0, 120)),
+          )
         }
-      })
-      set(result.filter(Boolean))
+      }
+      set(result)
+      skip(duplicates)
       fail(issues)
     } catch (e) {
-      fail([String(e)])
+      fail([(e as Error).message])
+    } finally {
+      start(false)
     }
   }
   async function run() {
@@ -266,23 +264,65 @@ export function Importer({ kind }: { kind: 'game' | 'events' }) {
   }
   return (
     <div className="stack">
-      <p>CSV headers</p>
-      <code>{format}</code>
-      <input type="file" accept=".csv" onChange={(e) => e.target.files?.[0] && preview(e.target.files[0])} />
+      <label>
+        Paste a table with column headings
+        <textarea
+          maxLength={2000000}
+          disabled={busy}
+          placeholder={kind === 'game' ? 'Date, Opponent, Home/Away' : 'Period, Time, Team, Event, Player'}
+          onChange={(e) => void preview(e.target.value)}
+        />
+      </label>
+      <input
+        type="file"
+        disabled={busy}
+        accept=".csv,.tsv,.txt"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) void preview(f)
+        }}
+      />
+      <small>
+        {kind === 'game'
+          ? 'Use YYYY-MM-DD or M/D/YYYY and a team-first score. Missing game settings default to regular season, three 20-minute periods and 5-minute overtime.'
+          : 'Use time remaining in mm:ss or seconds, us or them, and player names, numbers or IDs. Strength defaults to 5v5. Identical plays need distinct IDs.'}
+      </small>
       <p>
-        {rows.length} valid · {errors.length} errors
+        {rows.length} ready · {skipped} duplicates skipped · {errors.length} errors
       </p>
       {errors.slice(0, 5).map((e) => (
         <p role="alert" key={e}>
           {e}
         </p>
       ))}
-      <pre>
-        {rows
-          .slice(0, 3)
-          .map((r) => JSON.stringify(r))
-          .join('\n')}
-      </pre>
+      <div className="import-preview">
+        {rows.map((r, i) => (
+          <p key={i}>
+            {'rival' in r
+              ? r.date +
+                ' ' +
+                (r.home ? 'vs ' : '@ ') +
+                r.rival +
+                ' · ' +
+                r.periods +
+                ' × ' +
+                r.minutes +
+                ' min' +
+                (r.official ? ' · ' + r.official : '')
+              : 'P' +
+                r.period +
+                ' ' +
+                mmss(r.clock) +
+                ' · ' +
+                r.type +
+                ' · ' +
+                (r.side === 'us' ? t.name : g.rival) +
+                (r.player ? ' · ' + roster.find((p) => p.id === r.player)?.name : '') +
+                ' · ' +
+                r.strength}
+          </p>
+        ))}
+      </div>
       <button disabled={busy || !rows.length || !!errors.length} className="primary" onClick={run}>
         Import {rows.length} rows
       </button>
@@ -395,7 +435,7 @@ export default function Management() {
             <>
               <button onClick={() => modal('Import schedule', <Importer kind="game" />)}>
                 <Upload />
-                CSV
+                Import
               </button>
               <button className="primary" onClick={() => modal('Schedule game', <GameForm />)}>
                 <Plus />

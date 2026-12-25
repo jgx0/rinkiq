@@ -167,3 +167,27 @@ test('Shot share windows use only final games with observed shots', () => {
     false,
   )
 })
+
+import { scheduleRow, playRow } from '../src/shared/imports'
+test('Pasted schedules and event rows resolve headings, clocks, jerseys and repeat imports', async () => {
+  const [r] = parseCSV('Game Date\tOpponent\tScore\n12/8/2026\t@ Lakeview\t4 – 3')
+  const game = scheduleRow(r, 'fall')
+  assert.equal(game.home, false)
+  assert.equal(game.date, '2026-12-08')
+  assert.equal(game.official, '4-3')
+  assert.equal(game.ot, 5)
+  const [play] = parseCSV('Period;Time remaining;Event;Team;Jersey;X;Y\nP2;11:03;shot on goal;us;#17;0.8;0.5')
+  const roster = [{ name: 'Example Skater', id: 'a', pos: 'D', season: 'fall', hand: 'L', number: 17 }]
+  const b = await playRow(play, g, 'Home', roster)
+  assert.equal(b.clock, 663)
+  assert.equal(b.player, 'a')
+  assert.equal(b.type, 'Shot')
+  assert.equal(b.id, (await playRow({ ...play, Jersey: 'Example Skater' }, g, 'Home', roster)).id)
+  await assert.rejects(playRow({ ...play, Jersey: '#10' }, g, 'Home', roster))
+  await assert.rejects(playRow({ ...play, Period: '7' }, g, 'Home', roster))
+  const exported = parseCSV(csv(exportEvents([e], 'team')))[0]
+  assert.deepEqual(
+    await playRow(exported, g, 'Home', [...roster, ...['x', 'a'].map((id) => ({ ...roster[0], id }))]),
+    parsePlay(exported),
+  )
+})

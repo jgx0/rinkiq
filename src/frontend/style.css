@@ -2161,3 +2161,8 @@ dialog:has(.importer) {
     display: none;
   }
 }
+.import-preview {
+  max-height: 30dvh;
+  overflow: auto;
+  font-size: 13px;
+}

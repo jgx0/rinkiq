@@ -16,7 +16,7 @@ export function exportEvents(events: Entry[], team: string) {
 }
 export function parseCSV(text: string) {
   const result = Papa.parse<Record<string, string>>(text, {
-    delimiter: ',',
+    delimiter: ['\t', ';', '|'].find((d) => text.split(/\r?\n/, 1)[0].includes(d)) ?? ',',
     header: true,
     skipEmptyLines: 'greedy',
     transformHeader: (h) => h.trim(),

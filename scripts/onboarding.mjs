@@ -61,6 +61,10 @@ try {
   assert.equal(await page.locator('.score .club>b').first().innerText(), '1')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('.quick').waitFor()
+  await page.locator('.receipt button').first().click()
+  await page.locator('.picker button').filter({ hasText: 'Example' }).click()
+  await btn('Save credits').click()
+  await page.locator('dialog').waitFor({ state: 'detached' })
   const shot = page.getByTitle('Shot', { exact: true })
   const y = await shot.evaluate((el) => el.getBoundingClientRect().top)
   assert.ok(
@@ -96,6 +100,16 @@ try {
   await page.locator('.receipt').getByText('Entry · Controlled').waitFor()
   await page.setViewportSize({ width: 1200, height: 850 })
   await page.locator('.capture:not(.quick)').waitFor()
+  await btn('Dashboard').click()
+  await page
+    .locator('.highlights')
+    .getByText(/#21 Sam Example/)
+    .waitFor()
+  await page.locator('.highlights summary').click()
+  await page.locator('.fixes button').first().click()
+  await page.locator('dialog .rink').click()
+  await btn('Save event').click()
+  await page.locator('.highlights details').waitFor({ state: 'detached' })
   await btn('Coaching').click()
   await btn('Team').click()
   await page.locator('svg.rink').click()
@@ -106,6 +120,12 @@ try {
   )
   await btn('Research').click()
   await page.getByText('Research dataset', { exact: true }).waitFor()
+  await btn('Import').click()
+  await field('Paste a table with column headings').fill(
+    'Period,Time,Team,Event,Player\n1,18:09,us,Shot,#19\n1,18:09,us,Shot,#19',
+  )
+  await page.getByText('1 ready · 1 duplicates skipped · 0 errors').waitFor()
+  await btn('Close').click()
   assert.deepEqual(issues, [])
   console.log('First team, roster, schedule, shift, goal, reload, coaching board and research passed.')
 } catch (e) {
