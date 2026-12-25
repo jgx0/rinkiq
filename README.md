@@ -23,16 +23,23 @@ Open [the local tracker](http://127.0.0.1:5173). The optional seed adds a clearl
 - Run `npm run browser` after migration and seeding to exercise the built service worker in headless Chrome. It records a synthetic shot and undoes it, so use a disposable synthetic season. It also prints a season PDF in memory and checks each page at three widths.
 - To exercise the installable build manually, run the commands under **PWA preview** in [Operations](docs/operations.md).
 
+## Import before the game
+
+- In **Roster → Import**, paste a public roster link and select **Read roster**, paste the visible player list or choose a CSV, TSV, text or HTML file. Public links support NJ.com, MaxPreps, Elite Prospects and other [listed sports sites](src/api/roster.ts). Sites that require login, block automated requests or render only in JavaScript may require copy and paste. Include the headings when possible.
+- Review jersey numbers, names, positions and shooting hands. Missing positions and hands can stay unknown. Fix missing or conflicting numbers or choose **Skip flagged**. Existing names in this season are skipped. An unambiguous name match to an earlier season reuses that player and hand unless you choose **Use new record**. Check the selected team and season before importing. The preview is limited to 200 distinct player rows and 2 MB.
+- In **Games → Import**, paste or upload a schedule with headings such as Date, Opponent and Home/Away. Use YYYY-MM-DD or M/D/YYYY. An opponent beginning with @ or vs also works. Check the preview for the default period settings. Official scores are team first.
+- In **Research → Import**, paste a table with headings such as Period, Time, Team, Event and Player. Time is remaining in seconds or mm:ss. Use us/them or the team names. A jersey number, unique name or player ID resolves the skater. Provide distinct IDs for otherwise identical events. Strength defaults to 5v5. Coordinates are normalized from 0 to 1 with the shooting side attacking right. For a save the team is the side taking the shot.
+
 ## At the rink
 
-1. Create a team. Add players in Roster or import a CSV. Create units in Lines and pairings. Schedule a game in Games.
-2. Open the game while online. Check Synced, select a responsibility for each device and verify the roster before leaving connectivity. Only use private, trusted devices.
-3. Start or pause with Space. Select the clock digits to correct the time, change period or end the game. Pick a team and player, tap a location, then choose an event. Save records a stopped opposition attempt. Record a shot or the corresponding save once. Shots on goal include goals.
-4. Select a timeline entry for details, corrections and optional shot attributes. Use Ctrl/Cmd + Z to undo and add Shift to redo. Shots, goals, saves, faceoffs and penalties use S, G, V, F and P. Use the switch-ends control when changing direction. The team attacks right by default.
-5. In Shifts, tap individual players or named units. Tap active units again to end them. End outstanding shifts before finalizing. Correct shift boundaries in the timeline.
-6. Use Dashboard for a game or season report. Choose Print / PDF, then Save as PDF. Research exports CSV for Python/R and JSON for replay. Use Coaching to save notes and tactics. Video selection stays on the device unless you choose a configured remote source.
+1. Open the game while online. Check the last sync and device assignment by tapping **Online**. Use a trusted device. Regular saves run in the background. **Offline** and **Review** open recovery details. Reopen games with pending work before clearing the device.
+2. Phones start in **Quick**. Pick a team, optionally tap a jersey and a spot on the ice, then tap an event. A jersey selects your team. Shot, Goal, Save, 2 min and faceoff outcomes record immediately. Record a shot or the corresponding save once. Shots on goal include goals. Use **More** for other plays.
+3. Tap the latest goal to credit a scorer and assists, or any other recent play to correct its details. Undo and redo are beside the latest play. Open **Timeline** for older events. The mode selector remembers separate phone and desktop preferences.
+4. Desktop starts in **Advanced**. Type a jersey number or click a player, then use S for shot, G for goal, V for save, W or L for faceoff, P for penalty and E or X for entry or exit. Use [ and ] to select teams and Escape to clear a player and location. Ctrl/Cmd + Z undoes the latest event. Add Shift to redo.
+5. Start or pause with Space. Tap the clock digits to correct time, change periods or finish. Attack direction alternates by period. Switch ends overrides the starting direction for that game on this device. In **Shifts**, tap players or named units to start or end shifts. End outstanding shifts before finalizing.
+6. In **Dashboard**, review game highlights or season trends and follow the review list to fill in missing observations. Use **Print / PDF** for reports or **Research** for CSV and JSON exports. Add coaching notes and tactics in **Coaching**. Video stays on the device unless a configured remote source is selected.
 
-Open Synced to inspect device assignments, last synchronization and pending changes. An active page retries on network return and focus. Reopen each game that has pending work before clearing the device. A stale correction is retained for review. Discard the conflicting draft only after noting its contents, then apply the correction to the current revision.
+The app retries on network return and focus. A stale correction stays queued for review. Keep a copy of a conflicting draft before discarding it and applying the correction to the current revision.
 
 ## More information
 

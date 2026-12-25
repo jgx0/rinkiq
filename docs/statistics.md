@@ -47,3 +47,11 @@ p = 1 / (1 + exp(-z))
 ```
 
 xGF and xGA sum p for each side. A missing unblocked location suppresses that side's aggregate. The progression chart explicitly displays only located attempts. xG differential = xGF − xGA. Goals above expected = goals − xGF. Goals saved above expected = xGA − opponent goals. Research groups probabilities into bins and compares mean predictions with observed goal rates. This is descriptive. Fit and evaluate future versions on separate, authorized samples by age and competition level. Preserve the coefficients, version, event cutoff and feature definitions. Game versions freeze an event cutoff and filters. They do not freeze later roster edits.
+
+## Automatic highlights
+
+The dashboard and unfiltered analytics report use the same recorded events. Game highlights show the latest five to ten shots on goal once at least five are available. The period comparison uses the largest absolute difference between shots for and against among periods with shots. High-danger counts use located unblocked attempts and show their coverage. Point leaders receive one point per credited goal or assist. Highlights show up to four available findings.
+
+Season shot share compares the most recent completed games against the immediately preceding group of equal size, up to three games per group. Games without observed shots and unfinished games are excluded from this comparison. Other season totals include live observations. Recorded data may be incomplete.
+
+The review list identifies missing locations on unblocked attempts and missing skaters on team shots, misses, goals and faceoffs. An official score discrepancy is reported separately for completed games with tracked events. None of these checks fills in unobserved plays.
