@@ -28,7 +28,8 @@ import {
   Ellipsis,
 } from 'lucide-react'
 import { useApp } from '../frontend/context'
-import { Rink } from '../components/Rink'
+import { cursor, Rink } from '../components/Rink'
+import { clockForPlay, locate, rinkModes, sameAttempt, type RinkMode, type RinkTap } from '../shared/capture'
 import {
   type Entry,
   type Point,
@@ -74,6 +75,22 @@ const names: Record<string, string> = {
   Entry: 'Zone entry',
   Exit: 'Zone exit',
 }
+function AutoClock() {
+  const [on, toggle] = useState(localStorage.autoClock !== 'off')
+  return (
+    <label className="inline auto-clock">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          localStorage.autoClock = e.target.checked ? 'on' : 'off'
+          toggle(e.target.checked)
+        }}
+      />
+      Auto clock · Start on faceoffs, pause on goals and penalties
+    </label>
+  )
+}
 function ClockForm() {
   const { g, room, close } = useApp(),
     c = room.clock
@@ -92,6 +109,7 @@ function ClockForm() {
       <label>
         Period
         <select
+          aria-label="Period"
           value={p}
           onChange={(e) => {
             set(+e.target.value)
@@ -109,6 +127,7 @@ function ClockForm() {
         Time remaining
         <input value={s} onChange={(e) => change(e.target.value)} required pattern="[0-9]{1,2}:[0-5][0-9]" />
       </label>
+      <AutoClock />
       <button className="primary">{c.status === 'Final' ? 'Reopen game' : 'Set clock'}</button>
       {c.status !== 'Final' && (
         <button
@@ -475,6 +494,36 @@ export function Feed({ rows, limit = 9 }: { rows: Entry[]; limit?: number }) {
 }
 export function Tracker() {
   const { room, g, t, roster, plays, events, player, lines, modal, close, notify } = useApp()
+  const press = useRef<{ x: number; y: number; timer: number; skip: boolean } | null>(null)
+  function finishPress() {
+    if (press.current) window.clearTimeout(press.current.timer)
+  }
+  function pressRink(ev: React.PointerEvent<SVGSVGElement>) {
+    finishPress()
+    if (!direct || !ev.isPrimary || ev.button !== 0) {
+      if (press.current) press.current.skip = true
+      return
+    }
+    const point = cursor(ev)
+    const start = { x: ev.clientX, y: ev.clientY, skip: false, timer: 0 }
+    press.current = start
+    start.timer = window.setTimeout(() => {
+      start.skip = true
+      tapped.current = null
+      mark(point)
+    }, 420)
+  }
+  function moveRink(ev: React.PointerEvent<SVGSVGElement>) {
+    const start = press.current
+    if (!start || !ev.buttons || Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 13) return
+    finishPress()
+    start.skip = true
+  }
+  useEffect(() => finishPress, [room.clock.period])
+  const tapped = useRef<(RinkTap & { saved: Promise<void> }) | null>(null)
+  const [rinkMode, changeRinkMode] = useState<RinkMode>(
+    () => rinkModes.find((x) => x === localStorage.rinkMode) ?? 'Auto team',
+  )
   const digits = useRef({ key: '', when: 0 })
   const [phone, setPhone] = useState(() => matchMedia('(max-width: 790px)').matches)
   useEffect(() => {
@@ -503,10 +552,24 @@ export function Tracker() {
     at = elapsed(g, c.period, clock),
     flip = (c.period % 2 === 0) !== firstLeft
   useEffect(() => {
+    tapped.current = null
     mark(null)
     pick(null)
     setPeriod(0)
   }, [c.period])
+  useEffect(() => {
+    // A team, player, clock or other control between taps starts a new gesture.
+    function cancel(e: Event) {
+      if (e.type !== 'pointerdown' || !(e.target instanceof Element && e.target.closest('.map .rink')))
+        tapped.current = null
+    }
+    document.addEventListener('pointerdown', cancel, true)
+    document.addEventListener('keydown', cancel, true)
+    return () => {
+      document.removeEventListener('pointerdown', cancel, true)
+      document.removeEventListener('keydown', cancel, true)
+    }
+  }, [])
   const rows = plays.filter((e) => !period || e.period === period)
   // One pass for the live bench. Detailed per-skater stats belong in reports.
   const active = new Map<string, number>()
@@ -522,6 +585,8 @@ export function Tracker() {
     .sort((a, b) => a.number - b.number)
   const ice = [...active.keys()]
   const canWrite = can(t.role, 'track') && room.loaded
+  const viewingPast = !!period && period !== c.period
+  const direct = canWrite && c.status !== 'Final' && !viewingPast
   const all = types
     .slice(0, [18, 5, 13, 18][modes.indexOf(mode)])
     .filter((v) => !hidden.includes(v) && !v.startsWith('Shift'))
@@ -550,21 +615,24 @@ export function Tracker() {
       <small>{p.name.split(' ').at(-1)}</small>
     </button>
   ))
-  function draft(type: Play['type']): Play {
+  function draft(type: Play['type'], location: Point | null = xy): Play {
     const team = type === 'Save' ? (side === 'us' ? 'them' : 'us') : side
-    return {
+    const play: Play = {
       id: uid(),
       type,
       period: c.period,
       clock,
       side: team,
       strength,
-      xy: xy ? normalize(xy, (team === 'them') !== flip) : null,
+      xy: location ? normalize(location, (team === 'them') !== flip) : null,
       player: team === 'us' && type !== 'Save' ? who : null,
       helpers: [],
       ice,
       removed: false,
     }
+    if (location && (type === 'Shot' || type === 'Goal' || type === 'Miss' || type === 'Block'))
+      return locate(play, location, flip, rinkMode)
+    return play
   }
   function reset() {
     digits.current.key = ''
@@ -572,11 +640,47 @@ export function Tracker() {
     pick(null)
     setRedo([])
   }
+  function commitLive(e: Play, base = 0) {
+    const change = localStorage.autoClock === 'off' ? undefined : clockForPlay(c, e)
+    return room.commit(e, base, change)
+  }
+  function saveFailed() {
+    tapped.current = null
+    notify('Could not save to this device. Check available storage.')
+  }
   function savePlay(e: Play) {
     if (!canWrite) return
-    void room.commit(e).catch(() => notify('Could not save to this device. Check available storage.'))
+    void commitLive(e).catch(saveFailed)
     reset()
     close()
+  }
+  function tapRink(ev: React.MouseEvent<SVGSVGElement>) {
+    finishPress()
+    const skip = press.current?.skip
+    press.current = null
+    if (!direct || ev.button !== 0 || skip) return
+    const point = cursor(ev)
+    if (rinkMode === 'Mark only' || ev.shiftKey) {
+      tapped.current = null
+      mark(point)
+      return
+    }
+    const { width, height } = ev.currentTarget.getBoundingClientRect()
+    const play = locate(draft('Shot', null), point, flip, rinkMode)
+    const next = { play, point, flip, when: ev.timeStamp }
+    const prior = tapped.current
+    if (prior && sameAttempt(prior, next, width, height)) {
+      tapped.current = null
+      // An instant shot is durable even if the page is closed before a second tap.
+      // Upgrade that exact event in place, including when its first write is still queued.
+      void prior.saved.then(() => commitLive({ ...prior.play, type: 'Goal' }, 1)).catch(saveFailed)
+    } else {
+      const saved = commitLive(play)
+      tapped.current = { ...next, saved }
+      void saved.catch(saveFailed)
+    }
+    sideTo(play.side)
+    reset()
   }
   function record(type: Play['type'], result?: Play['result'], minutes?: number) {
     if (!canWrite) return
@@ -671,12 +775,14 @@ export function Tracker() {
     )
   }
   function undo() {
+    tapped.current = null
     if (last) {
       void room.commit({ ...payload(last), removed: true }, last.rev)
       setRedo([...redo, last.id])
     }
   }
   function restore() {
+    tapped.current = null
     const p = events.find((e) => e.id === redo.at(-1))
     if (p) {
       void room.commit({ ...payload(p), removed: false }, p.rev)
@@ -740,15 +846,49 @@ export function Tracker() {
           <div className="panel map">
             <header>
               <h2>Shot map</h2>
-              <span className="direction" title={t.name + ' attacks ' + (flip ? 'left' : 'right')}>
-                {flip ? '← ' : ''}Attack{!flip ? ' →' : ''}
+              {canWrite && c.status !== 'Final' && (
+                <select
+                  aria-label="Rink input"
+                  value={rinkMode}
+                  title="Choose automatic team detection, the selected team, or location only"
+                  onChange={(e) => {
+                    tapped.current = null
+                    mark(null)
+                    localStorage.rinkMode = e.target.value
+                    changeRinkMode(e.target.value as RinkMode)
+                  }}
+                >
+                  {rinkModes.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+              )}
+              <span className="tap-hint">
+                {!direct
+                  ? viewingPast
+                    ? 'Viewing P' + period
+                    : 'View only'
+                  : xy
+                    ? 'Pick event'
+                    : rinkMode === 'Mark only'
+                      ? 'Tap to mark'
+                      : '1× Shot · 2× Goal'}
               </span>
-              <button className="clear-location" disabled={!xy} onClick={() => mark(null)}>
-                <X /> Clear
-              </button>
+              {xy && (
+                <button className="clear-location" title="Clear location" onClick={() => mark(null)}>
+                  <X />
+                </button>
+              )}
               <div className="seg">
                 {[0, ...Array.from({ length: Math.max(c.period, g.periods) }, (_, i) => i + 1)].map((x) => (
-                  <button key={x} onClick={() => setPeriod(x)} className={period === x ? 'picked' : ''}>
+                  <button
+                    key={x}
+                    onClick={() => {
+                      setPeriod(x)
+                      mark(null)
+                    }}
+                    className={period === x ? 'picked' : ''}
+                  >
                     {x === 0 ? 'All' : x > g.periods ? 'OT' : 'P' + x}
                   </button>
                 ))}
@@ -765,29 +905,30 @@ export function Tracker() {
                 <ArrowRightLeft />
               </button>
             </header>
-            <Rink flip={flip} events={rows.filter(shot)} marker={xy} onTap={(v) => mark(v)} />
-            <div className="legend">
-              <span>
-                <i />
-                {t.name}
-              </span>
-              <span>
-                <i />
-                {g.rival}
-              </span>
-              <button onClick={() => mark(null)}>
-                {xy ? (
-                  <>
-                    <X />
-                    Clear location
-                  </>
-                ) : (
-                  <>
-                    <Crosshair />
-                    Tap rink to set location
-                  </>
-                )}
-              </button>
+            <Rink
+              flip={flip}
+              events={rows.filter(shot)}
+              marker={xy}
+              onTap={direct ? mark : undefined}
+              overlay={{
+                onPointerDown: pressRink,
+                onPointerUp: finishPress,
+                onPointerMove: moveRink,
+                onPointerLeave: finishPress,
+                onPointerCancel: finishPress,
+                onContextMenu: (ev) => ev.preventDefault(),
+                onClick: tapRink,
+                'aria-label': !direct
+                  ? 'Shot map'
+                  : rinkMode === 'Mark only'
+                    ? 'Tap to mark a location, then select an event.'
+                    : 'Tap for a shot or double tap for a goal. Hold to mark a location. Arrow keys mark a location, S records a shot and G a goal.',
+              }}
+            />
+            <div className="rink-ends">
+              <span className={flip ? 'own' : 'rival'}>← {flip ? t.name : g.rival}</span>
+              {direct && rinkMode !== 'Mark only' && <small>Hold to mark</small>}
+              <span className={flip ? 'rival' : 'own'}>{flip ? g.rival : t.name}</span>
             </div>
           </div>
           <div className="panel actions">
