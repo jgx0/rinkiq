@@ -1,3 +1,4 @@
+import { RosterImport } from './RosterImport'
 import { useState } from 'react'
 import { Plus, Upload, Pencil, ChevronRight, Download } from 'lucide-react'
 import { StaffAccess, PasswordChange } from './SignIn'
@@ -8,7 +9,7 @@ import { parseCSV, parsePlay, csv, download } from '../shared/data'
 import { api, logout } from '../offline/store'
 import { individual } from '../analytics/stats'
 const gameKinds = ['Regular season', 'Preseason', 'Playoff', 'Exhibition']
-const positions = ['C', 'LW', 'RW', 'D', 'G', 'F']
+const positions = [...player.shape.pos.options]
 const hands = ['L', 'R', 'Unknown']
 function Field({
   title,
@@ -181,7 +182,7 @@ function Unit({ l }: { l?: Line }) {
     </form>
   )
 }
-export function Importer({ kind }: { kind: 'player' | 'game' | 'events' }) {
+export function Importer({ kind }: { kind: 'game' | 'events' }) {
   const { season, roster, games, events, t, refresh, room, close, notify } = useApp()
   const [rows, set] = useState<unknown[]>([]),
     [errors, fail] = useState<string[]>([]),
@@ -189,9 +190,7 @@ export function Importer({ kind }: { kind: 'player' | 'game' | 'events' }) {
   const format =
     kind === 'game'
       ? 'rival,date,home,kind,minutes,periods,ot,official'
-      : kind === 'player'
-        ? 'name,number,pos,hand'
-        : 'id,type,side,period,clock,strength,player,xy'
+      : 'id,type,side,period,clock,strength,player,xy'
   async function preview(f: File) {
     set([])
     fail([])
@@ -208,25 +207,21 @@ export function Importer({ kind }: { kind: 'player' | 'game' | 'events' }) {
           const b =
             kind === 'events'
               ? parsePlay(r)
-              : kind === 'player'
-                ? player.parse({ ...r, season, number: r.number === '' ? NaN : Number(r.number) })
-                : fixture.parse({
-                    ...r,
-                    season,
-                    home: ['1', 'true', 'Home'].includes(r.home),
-                    minutes: +r.minutes,
-                    periods: +r.periods,
-                    ot: +r.ot,
-                    official: r.official || null,
-                  })
-          const key = 'number' in b ? String(b.number) : 'rival' in b ? b.rival.toLowerCase() + b.date : b.id
+              : fixture.parse({
+                  ...r,
+                  season,
+                  home: ['1', 'true', 'Home'].includes(r.home),
+                  minutes: +r.minutes,
+                  periods: +r.periods,
+                  ot: +r.ot,
+                  official: r.official || null,
+                })
+          const key = 'rival' in b ? b.rival.toLowerCase() + b.date : b.id
           if (
             seen.has(key) ||
-            ('number' in b
-              ? roster.some((p) => p.number === b.number)
-              : 'rival' in b
-                ? games.some((x) => x.rival.toLowerCase() + x.date === key)
-                : events.some((e) => e.id === key))
+            ('rival' in b
+              ? games.some((x) => x.rival.toLowerCase() + x.date === key)
+              : events.some((e) => e.id === key))
           )
             throw Error('Duplicate')
           if (
@@ -471,7 +466,7 @@ export default function Management() {
           </button>
           {add && (
             <>
-              <button onClick={() => modal('Import roster', <Importer kind="player" />)}>
+              <button onClick={() => modal('Import roster', <RosterImport />)}>
                 <Upload />
                 Import
               </button>
@@ -482,7 +477,7 @@ export default function Management() {
             </>
           )}
         </header>
-        {!roster.length && <p>No players yet. Add a player or import a CSV.</p>}
+        {!roster.length && <p>No players yet. Add a player or import a link, copied roster or file.</p>}
         <div className="roster">
           {roster.map((p) => (
             <button

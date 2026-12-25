@@ -839,6 +839,7 @@ export function Tracker() {
                 <>
                   {quickControls}
                   <button
+                    title="More"
                     className="action"
                     disabled={!canWrite}
                     onClick={() =>

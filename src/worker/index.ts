@@ -1,3 +1,4 @@
+import { rosterPreview } from '../api/roster'
 import { file, upload, stream } from '../api/media'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -87,6 +88,7 @@ app.use('/t/:team/*', async (c, next) => {
   c.set('role', role)
   await next()
 })
+app.post('/t/:team/roster-preview', rosterPreview)
 app.post('/t/:team/files', upload)
 app.get('/t/:team/files/:key', file)
 app.post('/t/:team/stream/:game', stream)

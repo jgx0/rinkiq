@@ -2011,3 +2011,89 @@ details[open] form {
     height: 46px;
   }
 }
+dialog:has(.importer) {
+  width: min(94vw, 660px);
+}
+.importer {
+  gap: 12px;
+}
+.importer textarea {
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 108px;
+}
+.importer:has(.review) textarea {
+  min-height: 58px;
+  height: 58px;
+}
+.file-button {
+  position: relative;
+  overflow: hidden;
+  flex-direction: row;
+}
+.file-button:focus-within {
+  outline: 2px solid var(--brand);
+}
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.importer [role='alert'],
+.review-line .issue {
+  color: #be5429;
+}
+.review {
+  max-height: 40dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.review-line {
+  display: grid;
+  grid-template-columns: 26px 54px minmax(0, 1fr) 86px 80px;
+  gap: 6px;
+  padding-block: 7px;
+  border-top: 1px solid var(--line);
+}
+.review-line small {
+  grid-column: 2/-1;
+}
+.review-line small button {
+  min-height: 26px;
+  font-size: 11px;
+}
+.review-line:not(:has(:checked)) :is(input:not([type='checkbox']), select) {
+  opacity: 0.55;
+}
+.importer > .primary {
+  min-height: 44px;
+}
+@media (max-width: 560px) {
+  dialog:has(.importer) {
+    padding: 14px;
+  }
+  .review-line {
+    grid-template-columns: 22px 38px 1fr 55px 53px;
+    gap: 3px;
+  }
+  .review-line select,
+  .review-line input {
+    font-size: 12px;
+    padding: 4px 2px;
+  }
+  .review-line input[aria-label^='Name'] {
+    grid-column: 3/-1;
+    font-size: 14px;
+  }
+  .review-line select {
+    grid-row: 2;
+    grid-column: span 2;
+  }
+  .review-line select:first-of-type {
+    grid-column: 2/4;
+  }
+  .review-line select:last-of-type {
+    grid-column: 4/6;
+  }
+}

@@ -5,7 +5,7 @@ export const player = z.object({
   name: label,
   number: z.int().min(0).max(99),
   hand: z.enum(['L', 'R', 'Unknown']),
-  pos: z.enum(['C', 'LW', 'RW', 'D', 'G', 'F']),
+  pos: z.enum(['C', 'LW', 'RW', 'D', 'G', 'F', 'Unknown']),
   season: id,
 })
 export const fixture = z.object({

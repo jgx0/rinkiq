@@ -26,6 +26,15 @@ try {
   await field('Jersey number').fill('19')
   await btn('Save player').click()
   await page.locator('.roster button').filter({ hasText: 'Test Skater' }).first().waitFor()
+  await btn('Import').click()
+  await field('Roster link or copied player list').fill(
+    'Player\t#\tPosition\tClass\nTest Skater\t19\tC\tJr.\nSam Example\t19\tD\tSr.\nLee, Jamie\t32\tGoalie\tSo.',
+  )
+  await page.getByText('Number in use').waitFor()
+  assert.equal(await field('Include row 1').isChecked(), false)
+  await field('Jersey 2').fill('21')
+  await btn('Import 2 players').click()
+  await page.locator('.roster').getByText('Jamie Lee').waitFor()
   await btn('Games').click()
   await btn('Add game').click()
   await field('Opponent').fill('Lakeview')
@@ -36,7 +45,7 @@ try {
   await page.getByText('+ #19 Test Skater').click()
   await page.locator('.bench button').filter({ hasText: '00:00' }).first().waitFor()
   await btn('Timeline').click()
-  await field('Player').selectOption({ index: 1 })
+  await field('Player').selectOption({ label: '#19 Test Skater' })
   await page.locator('svg.rink').click({ position: { x: 425, y: 120 } })
   await page.getByTitle('Goal', { exact: true }).click()
   // Goals now commit directly. Details remain editable from the timeline.

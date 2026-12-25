@@ -112,6 +112,7 @@ test('Worker authentication, file scope, game race, retries, reconnect and resta
     const t = (await read('/teams', { name: 'Test', season: '2026', color: '#112255' })).id
     const base = '/t/' + t
     const s = (await read(base + '/workspace')).seasons[0].id
+    assert.equal((await req(base + '/roster-preview', { url: 'https://example.invalid/roster' })).status, 422)
     const invitation = await read(base + '/records/invite', { username: 'assist', role: 'viewer' })
     assert.ok(invitation.setup)
     const owner = cookie
@@ -120,6 +121,7 @@ test('Worker authentication, file scope, game race, retries, reconnect and resta
       await req('/auth/activate', { username: 'assist', token: invitation.setup, password: next }),
     )
     assert.equal((await read('/me')).teams[0].role, 'viewer')
+    assert.equal((await req(base + '/roster-preview', { url: 'https://example.invalid/roster' })).status, 403)
     assert.equal((await req(base + '/records/invite', { username: 'other', role: 'coach' })).status, 403)
     const member = cookie
     cookie = owner
