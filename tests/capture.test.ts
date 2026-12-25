@@ -52,3 +52,42 @@ test('Live clock follows faceoff and whistle events only, including the first ta
     assert.equal(clockForPlay(clock, { ...play, period: 2, type }), undefined)
   }
 })
+
+import { creditCurrent, creditRole, withCredit } from '../src/shared/capture'
+import { event } from '../src/shared/types'
+
+test('Jerseys credit the original play without erasing details or stealing an assigned shot', () => {
+  const shot: Play = { ...play, player: null, xy: [0.91, 0.5], rush: true }
+  assert.deepEqual(withCredit(shot, 'q'), { ...shot, player: 'q' })
+  assert.equal(withCredit(play, 'q'), play)
+  assert.equal(creditRole({ ...shot, side: 'them' }), null)
+  assert.equal(creditRole({ ...shot, removed: true }), null)
+  assert.equal(creditRole({ ...shot, type: 'Shift off' }), null)
+  const goal = withCredit({ ...shot, type: 'Goal' }, 'p')
+  assert.equal(creditRole(goal), 'Assist 1')
+  assert.equal(withCredit(goal, 'p'), goal)
+  const assisted = withCredit(withCredit(goal, 'q'), 'r')
+  assert.deepEqual(assisted.helpers, ['q', 'r'])
+  assert.equal(creditRole(assisted), null)
+  assert.equal(withCredit(assisted, 's'), assisted)
+})
+test('Only this device’s active, unchanged play accepts a quick credit', () => {
+  const target = { play, rev: 2, op: 'mine', until: 6000 }
+  const current = { rev: 2, op: 'mine', removed: false }
+  assert.ok(creditCurrent(target, 1, 5999))
+  assert.ok(creditCurrent(target, 1, 100, current))
+  assert.ok(!creditCurrent(target, 1, 6000, current))
+  assert.ok(!creditCurrent(target, 2, 100, current))
+  assert.ok(!creditCurrent(target, 1, 100, { ...current, removed: true }))
+  assert.ok(!creditCurrent(target, 1, 100, { ...current, op: 'other' }))
+  assert.ok(!creditCurrent(target, 1, 100, { ...current, rev: 3 }))
+})
+test('A tagged save remains an opponent attempt, never a shot by our goalie', () => {
+  const stop = withCredit({ ...play, type: 'Save', side: 'them', player: null }, 'keeper')
+  assert.equal(stop.player, null)
+  assert.equal(stop.goalie, 'keeper')
+  assert.equal(creditRole(stop), null)
+  assert.ok(event.safeParse(stop).success)
+  assert.ok(!event.safeParse({ ...stop, side: 'us' }).success)
+  assert.ok(!event.safeParse({ ...stop, type: 'Goal' }).success)
+})

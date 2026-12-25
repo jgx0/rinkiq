@@ -215,7 +215,7 @@ export function Importer({ kind }: { kind: 'game' | 'events' }) {
           }
           if (
             'type' in b &&
-            [b.player, ...b.ice, ...b.helpers].some((id) => id && !roster.some((p) => p.id === id))
+            [b.player, b.goalie, ...b.ice, ...b.helpers].some((id) => id && !roster.some((p) => p.id === id))
           )
             throw Error('Unknown player ID')
           result.push(b)
@@ -317,7 +317,9 @@ export function Importer({ kind }: { kind: 'game' | 'events' }) {
                 r.type +
                 ' · ' +
                 (r.side === 'us' ? t.name : g.rival) +
-                (r.player ? ' · ' + roster.find((p) => p.id === r.player)?.name : '') +
+                (r.player || r.goalie
+                  ? ' · ' + roster.find((p) => p.id === (r.goalie ?? r.player))?.name
+                  : '') +
                 ' · ' +
                 r.strength}
           </p>

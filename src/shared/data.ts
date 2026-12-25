@@ -6,6 +6,7 @@ export function exportEvents(events: Entry[], team: string) {
   return events.map((e) => ({
     ...e,
     team,
+    goalie: e.goalie ?? '',
     ice: JSON.stringify(e.ice),
     helpers: JSON.stringify(e.helpers),
     xy: JSON.stringify(e.xy),

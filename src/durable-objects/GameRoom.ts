@@ -89,7 +89,7 @@ export class GameRoom extends DurableObject<Env> {
         ? Response.json(decode(existing))
         : conflict()
     if (data.period > g.periods + (g.ot ? 1 : 0) || data.clock > length(g, data.period)) return invalid()
-    const ids = [...new Set([data.player, ...data.helpers, ...data.ice].filter(Boolean))]
+    const ids = [...new Set([data.player, data.goalie, ...data.helpers, ...data.ice].filter(Boolean))]
     if (
       ids.length &&
       (await s(

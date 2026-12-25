@@ -140,9 +140,12 @@ export function individual(a: Entry[], id: string) {
   return {
     ...own,
     assists,
+    creditedSaves: a.filter((e) => !e.removed && e.type === 'Save' && e.goalie === id).length,
     points: own.goals + assists,
     gp: new Set(
-      a.filter((e) => e.player === id || e.ice.includes(id) || e.helpers.includes(id)).map((e) => e.game),
+      a
+        .filter((e) => e.player === id || e.goalie === id || e.ice.includes(id) || e.helpers.includes(id))
+        .map((e) => e.game),
     ).size,
   }
 }

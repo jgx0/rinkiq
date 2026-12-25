@@ -159,7 +159,7 @@ export default function Analysis() {
       .filter(
         (e) =>
           e.game === x.id &&
-          (!f.player || e.player === f.player || e.helpers.includes(f.player)) &&
+          (!f.player || e.player === f.player || e.goalie === f.player || e.helpers.includes(f.player)) &&
           (!f.period || e.period === +f.period) &&
           (!f.side || e.side === f.side) &&
           (!f.strength || e.strength === f.strength) &&
@@ -656,7 +656,7 @@ export default function Analysis() {
                   e.period,
                   mmss(e.clock),
                   e.type,
-                  player(e.player)?.name,
+                  player(e.goalie ?? e.player)?.name,
                   fmt(xg(e)),
                   e.seq,
                 ])}

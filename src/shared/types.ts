@@ -48,6 +48,7 @@ export const event = z
     period: z.int().min(1).max(12),
     clock: z.int().min(0).max(3600),
     player: id.nullable(),
+    goalie: id.optional(),
     helpers: z.array(id).max(2).default([]),
     ice: z.array(id).max(7).default([]),
     strength: z.enum(strengths),
@@ -70,6 +71,7 @@ export const event = z
       !e.helpers.some((h) => h === e.player) &&
       (!e.type.startsWith('Shift') || !!e.player) &&
       (!e.player || e.side === 'us') &&
+      (!e.goalie || (e.type === 'Save' && e.side === 'them')) &&
       (e.type !== 'Faceoff' || ['Won', 'Lost'].includes(e.result ?? '')) &&
       (e.type !== 'Penalty' || e.minutes !== undefined),
   )

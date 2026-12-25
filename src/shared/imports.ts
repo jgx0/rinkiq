@@ -83,14 +83,16 @@ export async function playRow(row: Record<string, string>, game: Game, team: str
     .replace(/^ot$/i, String(game.periods + 1))
   r.strength = (get('strength', 'manpower') || '5v5').replace(/\s*(?:v|x|on)\s*/i, 'v')
   r.id = get('id', 'eventid') || 'new'
-  const who = get('player', 'skater', 'playername', 'jersey', 'number', 'playernumber')
+  const saving = r.type === 'Save' && r.side === 'them'
+  const who =
+    (saving && get('goalie')) || get('player', 'skater', 'playername', 'jersey', 'number', 'playernumber')
   if (who) {
     const exact = roster.find((p) => p.id === who)
     const matching = roster.filter((p) =>
       /^#?\d{1,2}$/.test(who) ? p.number === Number(who.replace('#', '')) : key(p.name) === key(who),
     )
     if (!exact && matching.length !== 1) throw Error('Check player name or number')
-    r.player = (exact ?? matching[0]).id
+    r[saving ? 'goalie' : 'player'] = (exact ?? matching[0]).id
   }
   if (!r.xy && (get('x') || get('y'))) {
     if (!get('x') || !get('y')) throw Error('Include both x and y')

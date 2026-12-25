@@ -43,3 +43,40 @@ export function clockForPlay(c: Clock, e: Play): Clock | undefined {
   if ((e.type === 'Goal' || e.type === 'Penalty') && c.running)
     return { ...c, running: 0, remaining: e.clock, status: 'Live' }
 }
+
+// A credit belongs to a specific local submission, never whichever event happens
+// to be at the top of the feed when the jersey is tapped.
+export const creditWindow = 6000
+export type CreditTarget = { play: Play; rev: number; op: string; until: number }
+
+export function creditRole(e: Play) {
+  if (e.removed || e.type.startsWith('Shift') || e.type === 'Observation') return null
+  if (e.type === 'Save') return e.side === 'them' && !e.goalie ? 'Goalie' : null
+  if (e.side !== 'us') return null
+  if (!e.player) return e.type === 'Goal' ? 'Scorer' : 'Player'
+  if (e.type === 'Goal' && e.helpers.length < 2) return e.helpers.length ? 'Assist 2' : 'Assist 1'
+  return null
+}
+
+export function withCredit(e: Play, id: string): Play {
+  const role = creditRole(e)
+  if (!role || e.player === id || e.helpers.includes(id)) return e
+  if (role === 'Goalie') return { ...e, goalie: id }
+  if (e.player) return { ...e, helpers: [...e.helpers, id] }
+  return { ...e, player: id }
+}
+
+export function creditCurrent(
+  target: CreditTarget,
+  period: number,
+  now: number,
+  visible?: { rev: number; op: string; removed: boolean },
+) {
+  if (target.until <= now || target.play.period !== period) return false
+  // The first user input may not yet have finished its IndexedDB transaction.
+  return (
+    !visible ||
+    (visible.rev < target.rev && !visible.removed) ||
+    (visible.rev === target.rev && visible.op === target.op && !visible.removed)
+  )
+}

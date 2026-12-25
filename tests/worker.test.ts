@@ -215,6 +215,17 @@ test('Worker authentication, file scope, game race, retries, reconnect and resta
     assert.equal(b.events[0].type, 'Goal')
     assert.equal(b.clock.remaining, 1050)
     three.close()
+    const save = {
+      ...a,
+      op: 'save',
+      data: { ...a.data, id: 'save', side: 'them', type: 'Save', goalie: 'outside' },
+    }
+    assert.equal((await req(p + 'events', save)).status, 422)
+    const keeper = (await read(base + '/workspace')).players[0].id
+    assert.equal(
+      (await read(p + 'events', { ...save, data: { ...save.data, goalie: keeper } })).goalie,
+      keeper,
+    )
     const db = await mf.getD1Database('DB')
     await db.prepare("UPDATE memberships SET role='viewer' WHERE user=? AND team=?").bind(me.user, t).run()
     assert.equal((await req(p + 'events', a)).status, 403)

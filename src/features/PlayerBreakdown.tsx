@@ -119,12 +119,19 @@ export function PlayerBreakdown({
           s.plus,
         ])}
       />
-      {p.pos === 'G' && (
+      {(p.pos === 'G' || own.creditedSaves > 0) && (
         <Table
-          heads={['Game', 'Saves', 'Save %', 'GAA', 'Goals saved above expected']}
-          rows={appearances.map(({ x, stint: s }) => {
+          heads={['Game', 'Tagged saves', 'On-shift saves', 'Save %', 'GAA', 'Goals saved above expected']}
+          rows={appearances.map(({ x, details, stint: s }) => {
             const v = s.on?.them
-            return [x.date, v?.saves, fmt(v?.sv), fmt(v?.gaa), v?.GAx == null ? null : fmt(-v.GAx)]
+            return [
+              x.date,
+              details.creditedSaves,
+              v?.saves,
+              fmt(v?.sv),
+              fmt(v?.gaa),
+              v?.GAx == null ? null : fmt(-v.GAx),
+            ]
           })}
         />
       )}
