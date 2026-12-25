@@ -27,7 +27,11 @@ export async function api<T = any>(path: string, data?: unknown): Promise<T> {
     signal: AbortSignal.timeout(12000),
   })
   const b: any = await r.json().catch(() => null)
-  if (!r.ok || !b) throw new ApiError(r.status, b?.error ?? 'Access session expired. Sign in again.')
+  if (r.status === 401 && !path.startsWith('/auth/')) {
+    await (await db()).delete('cache', 'me')
+    window.dispatchEvent(new Event('rink-expired'))
+  }
+  if (!r.ok || !b) throw new ApiError(r.status, b?.error ?? 'Session expired. Sign in again.')
   return b
 }
 export async function cached<T>(path: string, key: string) {
@@ -47,12 +51,22 @@ export async function cached<T>(path: string, key: string) {
 export async function logout() {
   const d = await db()
   if ((await d.count('outbox')) && !confirm('Clear all pending changes on this device?')) return
-  for (const k of ['cache', 'outbox'] as const) await d.clear(k)
   localStorage.clear()
+  localStorage.setItem('signed-out', String(Date.now()))
   sessionStorage.clear()
-  location.assign(
-    location.hostname === '127.0.0.1' || location.hostname === 'localhost' ? '/' : '/cdn-cgi/access/logout',
-  )
+  window.dispatchEvent(new Event('rink-expired'))
+  const clear = async () => {
+    for (const k of ['cache', 'outbox'] as const) await d.clear(k)
+  }
+  await clear()
+  try {
+    await api('/auth/logout', {})
+    localStorage.removeItem('signed-out')
+  } catch {
+    alert('Device data cleared. Reconnect to finish signing out on the server.')
+  }
+  await clear()
+  location.replace('/')
 }
 export type Job = { key: string; action: Action } | { key: string; clock: Clock }
 export const enqueue = async (job: Job) => (await db()).add('outbox', job)

@@ -26,7 +26,8 @@ import {
   LogOut,
 } from 'lucide-react'
 import { type Me, type Workspace, type Game, type Team, time } from '../shared/types'
-import { api, cached, logout, useRoom } from '../offline/store'
+import { SignIn, setup } from '../features/SignIn'
+import { api, ApiError, cached, logout, useRoom } from '../offline/store'
 import { Context } from './context'
 import { Crest } from '../components/Rink'
 import { Tracker } from '../features/Tracker'
@@ -113,6 +114,7 @@ function Overlay({ title, node, close }: { title: string; node: ReactNode; close
 }
 function Root() {
   const [me, set] = useState<Me>(),
+    [login, showLogin] = useState(!!setup),
     [id, pick] = useState(localStorage.team),
     [error, fail] = useState('')
   const [theme, themeTo] = useState(localStorage.theme || 'light')
@@ -121,15 +123,66 @@ function Root() {
   async function update() {
     try {
       const m = await cached<Me>('/me', 'me')
+      if (!m.expires || m.expires <= Date.now() / 1000) {
+        set(undefined)
+        showLogin(true)
+        return
+      }
       set(m)
+      showLogin(false)
       fail('')
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        set(undefined)
+        showLogin(true)
+        return
+      }
       fail(String(e))
     }
   }
   useEffect(() => {
-    void update()
+    function expired() {
+      set(undefined)
+      showLogin(true)
+      show(false)
+    }
+    async function revokePending() {
+      if (localStorage.getItem('signed-out')) {
+        try {
+          await api('/auth/logout', {})
+          localStorage.removeItem('signed-out')
+        } catch {
+          /* Retry on reconnection. */
+        }
+      }
+    }
+    if (localStorage.getItem('signed-out')) {
+      expired()
+      void revokePending()
+    } else if (!setup) void update()
+    window.addEventListener('rink-expired', expired)
+    function storage(e: StorageEvent) {
+      if (e.key === 'signed-out') expired()
+    }
+    window.addEventListener('storage', storage)
+    window.addEventListener('online', revokePending)
+    return () => {
+      window.removeEventListener('rink-expired', expired)
+      window.removeEventListener('storage', storage)
+      window.removeEventListener('online', revokePending)
+    }
   }, [])
+  useEffect(() => {
+    if (!me) return
+    const timer = setTimeout(
+      () => {
+        set(undefined)
+        showLogin(true)
+      },
+      Math.max(0, me.expires * 1000 - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [me])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
@@ -140,6 +193,7 @@ function Root() {
     show(false)
     void update()
   }
+  if (login) return <SignIn />
   if (!me || !t)
     return (
       <div className="welcome">
@@ -366,9 +420,9 @@ function Shell(
             </label>
             {nav(8)}
             <div className="identity">
-              <span>{me.email.slice(0, 2).toUpperCase()}</span>
+              <span>{me.username.slice(0, 2).toUpperCase()}</span>
               <div>
-                <b>{me.email.split('@')[0]}</b>
+                <b>{me.username}</b>
                 <small>{t.role}</small>
               </div>
               <button title="Clear device and sign out" onClick={logout}>

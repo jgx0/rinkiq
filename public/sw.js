@@ -1,5 +1,5 @@
 // Only app assets can enter Cache Storage. Private records belong to IndexedDB.
-const key = 'rink-shell-2'
+const key = 'rink-shell-3'
 async function asset(c, url) {
   const r = await fetch(url)
   if (!r.ok || r.redirected || r.type !== 'basic') throw Error('Asset unavailable')

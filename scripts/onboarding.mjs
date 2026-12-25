@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -6,12 +7,17 @@ page.setDefaultTimeout(7000)
 const issues = []
 page.on('pageerror', (e) => issues.push(e.message))
 page.on('response', (r) => {
-  if (r.status() >= 400) issues.push(r.url() + ' ' + r.status())
+  if (r.status() >= 400 && !(r.status() === 401 && r.url().endsWith('/api/me')))
+    issues.push(r.url() + ' ' + r.status())
 })
 const btn = (name) => page.getByRole('button', { name, exact: true })
 const field = (name) => page.getByLabel(name, { exact: true })
 try {
   await page.goto('http://127.0.0.1:4193/')
+  await page.getByLabel('Username', { exact: true }).fill('manager')
+  await page.getByLabel('Password', { exact: true }).fill(readFileSync('.cloudflare/local-password', 'utf8'))
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+
   await field('Team name').fill('Local Test Team')
   await btn('Create team').click()
   await btn('Add players').click()

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome', headless: true })
@@ -10,7 +11,8 @@ page.setDefaultTimeout(9000)
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('requestfailed', (r) => console.log('Missed resource', r.url(), r.failure()?.errorText))
 page.on('response', (r) => {
-  if (r.status() >= 400) errors.push(r.url() + ' ' + r.status())
+  if (r.status() >= 400 && !(r.status() === 401 && r.url().endsWith('/api/me')))
+    errors.push(r.url() + ' ' + r.status())
 })
 page.on('console', (e) => {
   if (e.type() === 'error' && !e.text().includes('ERR_INTERNET_DISCONNECTED'))
@@ -18,6 +20,10 @@ page.on('console', (e) => {
 })
 try {
   await page.goto(url)
+  await page.getByLabel('Username', { exact: true }).fill('manager')
+  await page.getByLabel('Password', { exact: true }).fill(readFileSync('.cloudflare/local-password', 'utf8'))
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+
   await page.getByText('Synthetic season', { exact: true }).first().waitFor()
   await page.waitForFunction(() => navigator.serviceWorker?.controller)
   const feed = page.locator('.feed')

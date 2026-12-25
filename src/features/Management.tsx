@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Plus, Upload, Pencil, ChevronRight, UserPlus, Download } from 'lucide-react'
+import { Plus, Upload, Pencil, ChevronRight, Download } from 'lucide-react'
+import { StaffAccess, PasswordChange } from './SignIn'
 import { useApp } from '../frontend/context'
-import { can, roles, type Player, type Game, type Line, type Play } from '../shared/types'
-import { player, fixture } from '../api/records'
+import { can, type Player, type Game, type Line, type Play } from '../shared/types'
+import { player, fixture } from '../shared/forms'
 import { parseCSV, parsePlay, csv, download } from '../shared/data'
 import { api, logout } from '../offline/store'
 import { individual } from '../analytics/stats'
@@ -357,38 +358,24 @@ function Settings() {
         )}
         <h2>This device</h2>
         <p>
-          {me.stage} · {me.email} · {t.role}
+          {me.stage} · {me.username} · {t.role}
         </p>
+        <PasswordChange />
         <button onClick={toggle}>Theme · {theme}</button>
         <button onClick={logout}>Clear private data and sign out</button>
       </section>
       <section className="panel stack">
         <h2>Staff access</h2>
         {w.staff.map((s) => (
-          <div className="row" key={s.email}>
-            <span>{s.email}</span>
-            <b>{s.role}</b>
+          <div className="row" key={s.username}>
+            <span>{s.username}</span>
+            <b>
+              {s.role}
+              {s.pending ? ' · pending' : ''}
+            </b>
           </div>
         ))}
-        {can(t.role, 'invite') && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void save('invite', Object.fromEntries(new FormData(e.currentTarget)))
-            }}
-          >
-            <Field type="email" title="Staff email" name="email" />
-            <Field title="Permission" name="role" options={[...roles.slice(1), 'remove']} initial="viewer" />
-            <button>
-              <UserPlus />
-              Assign access
-            </button>
-            <p className="sub">
-              Preauthorizes a verified identity. Add this address to the Cloudflare Access allowlist
-              separately. No email is sent.
-            </p>
-          </form>
-        )}
+        {can(t.role, 'invite') && <StaffAccess />}
         <h2>Connected services</h2>
         <p>
           Private files · {me.files ? 'Configured' : 'Disabled'}
