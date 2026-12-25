@@ -2256,3 +2256,217 @@ dialog:has(.importer) {
   overflow: auto;
   font-size: 13px;
 }
+
+/* The jersey targets keep the same size and order before and after a play. */
+.capture .actions header {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.credit-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.credit-open {
+  color: var(--brand);
+}
+.skip-credit {
+  min-height: 32px;
+  padding: 0 9px;
+  background: var(--tint);
+  color: var(--brand);
+  border-color: transparent;
+}
+.capture .actions header > :not(h2) {
+  flex-shrink: 0;
+}
+.shirts.jersey-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(39px, 1fr));
+  width: 100%;
+  gap: 5px;
+  max-height: 142px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.jersey-grid button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  position: relative;
+}
+.jersey-grid small {
+  display: none;
+}
+.shirts button.on-ice:not([aria-pressed='true']) {
+  background: color-mix(in srgb, #32a287 10%, var(--card));
+  box-shadow: inset 0 -2px #32a287;
+}
+.jersey-grid button[data-credit]::after {
+  content: attr(data-credit);
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  font-weight: 700;
+  font-size: 9px;
+}
+@media (max-width: 790px) {
+  .capture .actions .credit-label {
+    font-size: 14px;
+  }
+  .capture .actions header {
+    gap: 5px;
+  }
+  .capture .actions header select {
+    width: 76px;
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .capture .actions header .skip-credit {
+    font-size: 12px;
+    padding: 0 7px;
+    min-height: 32px;
+  }
+  .capture .grid-numbers .action {
+    flex-direction: row;
+    gap: 5px;
+    height: clamp(44px, 5.3dvh, 52px);
+    font-size: 12px;
+  }
+  .capture .grid-numbers .action svg {
+    width: 16px;
+    height: 16px;
+  }
+  .capture .actions header {
+    order: 0;
+    padding: 0;
+    border: 0;
+    margin: 0 0 6px;
+  }
+  .jersey-grid button {
+    height: 42px;
+    min-height: 42px;
+  }
+  .shirts.jersey-grid {
+    max-height: 134px;
+    gap: 4px;
+  }
+}
+@media (max-width: 790px) and (max-height: 910px) {
+  .shell:has(.quick .full-roster) .mobile {
+    display: none;
+  }
+  main:has(.quick .full-roster) .capture-menu {
+    display: flex;
+    border: 0;
+  }
+  main:has(.quick .full-roster) h1 {
+    display: none;
+  }
+  main:has(.quick .full-roster) .gamechooser {
+    margin-left: 0;
+    max-width: 55%;
+    flex: 1;
+  }
+}
+@media (max-width: 790px) and (max-height: 795px) {
+  .shirts.jersey-grid {
+    max-height: 84px;
+  }
+  .jersey-grid button {
+    height: 40px;
+    min-height: 40px;
+  }
+  .quick .map .rink {
+    max-height: 14dvh;
+  }
+}
+@media (max-width: 790px) and (max-height: 720px) {
+  .quick .score {
+    padding-block: 4px;
+  }
+  .quick .map .rink {
+    max-height: 13dvh;
+  }
+  .quick .actions {
+    padding-block: 5px;
+  }
+  .quick .actions .buttons {
+    margin-top: 5px;
+    gap: 4px;
+  }
+  .quick .shirt-row {
+    margin-top: 5px;
+  }
+  .quick .receipt {
+    margin-top: 4px;
+    padding-top: 3px;
+  }
+  .quick .action,
+  .quick .grid-numbers .action {
+    height: 41px;
+  }
+  .quick .actions header {
+    margin-bottom: 3px;
+  }
+}
+@media (max-width: 360px) {
+  .capture .actions header {
+    gap: 3px;
+  }
+  .capture .actions .credit-label {
+    font-size: 12px;
+  }
+  .capture .actions header select {
+    width: 65px;
+    padding-inline: 3px;
+  }
+  .capture .actions header .square {
+    width: 30px;
+  }
+  .capture .actions header .skip-credit {
+    padding-inline: 5px;
+  }
+  .capture .grid-numbers .action {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .shirts.jersey-grid {
+    grid-template-columns: repeat(auto-fit, minmax(36px, 1fr));
+  }
+}
+@media (max-width: 790px) and (max-height: 687px) {
+  main:has(.quick) .topbar {
+    height: 40px;
+  }
+  .content:has(.quick) {
+    padding-top: 4px;
+  }
+  .quick .score {
+    padding-block: 3px;
+  }
+  .quick .clock button:first-of-type {
+    font-size: 26px;
+    min-height: 27px;
+  }
+  .quick .map {
+    padding-block: 3px;
+  }
+  .quick .map .rink {
+    max-height: 12dvh;
+  }
+  .quick .rink-ends {
+    margin-top: 2px;
+  }
+  .quick .actions header {
+    margin-bottom: 2px;
+  }
+  .quick .shirt-row {
+    margin-top: 4px;
+  }
+  .quick .actions .buttons {
+    margin-top: 4px;
+  }
+}

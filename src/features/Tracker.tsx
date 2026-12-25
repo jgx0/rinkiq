@@ -1,4 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
+import { useQuickCredit } from './useQuickCredit'
+import { creditRole } from '../shared/capture'
 import {
   Play as PlayIcon,
   Pause,
@@ -26,6 +28,8 @@ import {
   X,
   Activity,
   Ellipsis,
+  Grid3x3,
+  List,
 } from 'lucide-react'
 import { useApp } from '../frontend/context'
 import { cursor, Rink } from '../components/Rink'
@@ -250,7 +254,12 @@ export function Editor({ value, base, done }: { value: Play; base: number; done?
       }}
     >
       <div className="pair">
-        <label>Event{select(e.type, [...types], (v) => patch({ type: v as Play['type'] }))}</label>
+        <label>
+          Event
+          {select(e.type, [...types], (v) =>
+            patch({ type: v as Play['type'], goalie: undefined, helpers: [] }),
+          )}
+        </label>
         <label>
           {e.type === 'Save' ? 'Shooting team' : 'Team'}
           <select
@@ -259,6 +268,7 @@ export function Editor({ value, base, done }: { value: Play; base: number; done?
               patch({
                 side: a.target.value as Play['side'],
                 player: null,
+                goalie: undefined,
                 helpers: [],
                 xy: e.xy ? normalize(e.xy, true) : null,
               })
@@ -293,6 +303,9 @@ export function Editor({ value, base, done }: { value: Play; base: number; done?
           />
         </label>
       </div>
+      {e.type === 'Save' && e.side === 'them' && (
+        <label>Goalie{pick(e.goalie, (v) => patch({ goalie: v || undefined }))}</label>
+      )}
       {e.side === 'us' && <label>Player{pick(e.player ?? '', (v) => patch({ player: v || null }))}</label>}
       {e.side === 'us' && e.type === 'Goal' && (
         <div className="pair">
@@ -464,7 +477,7 @@ export function Feed({ rows, limit = 9 }: { rows: Entry[]; limit?: number }) {
         .slice(0, limit)
         .map((e) => {
           const Icon = icons[types.indexOf(e.type)],
-            p = player(e.player)
+            p = player(e.goalie ?? e.player)
           return (
             <button
               key={e.id}
@@ -480,6 +493,9 @@ export function Feed({ rows, limit = 9 }: { rows: Entry[]; limit?: number }) {
                   {e.result ? ' · ' + e.result : ''}
                 </b>
                 <small>{p ? '#' + p.number + ' ' + p.name : actor(e) === 'us' ? t.name : g.rival}</small>
+                {e.type === 'Goal' && e.helpers.length > 0 && (
+                  <small>Assists {e.helpers.map((id) => '#' + player(id)?.number).join(' · ')}</small>
+                )}
               </div>
               <div className="stamp">
                 {mmss(e.clock)}
@@ -510,6 +526,7 @@ export function Tracker() {
     start.timer = window.setTimeout(() => {
       start.skip = true
       tapped.current = null
+      credits.clear()
       mark(point)
     }, 420)
   }
@@ -520,11 +537,18 @@ export function Tracker() {
     start.skip = true
   }
   useEffect(() => finishPress, [room.clock.period])
-  const tapped = useRef<(RinkTap & { saved: Promise<void> }) | null>(null)
+  const tapped = useRef<RinkTap | null>(null)
   const [rinkMode, changeRinkMode] = useState<RinkMode>(
     () => rinkModes.find((x) => x === localStorage.rinkMode) ?? 'Auto team',
   )
-  const digits = useRef({ key: '', when: 0 })
+  const digits = useRef({ key: '', when: 0, timer: 0 })
+  const [partial, previewNumber] = useState('')
+  function clearDigits() {
+    window.clearTimeout(digits.current.timer)
+    digits.current.key = ''
+    previewNumber('')
+  }
+  useEffect(() => () => window.clearTimeout(digits.current.timer), [])
   const [phone, setPhone] = useState(() => matchMedia('(max-width: 790px)').matches)
   useEffect(() => {
     const query = matchMedia('(max-width: 790px)')
@@ -553,6 +577,7 @@ export function Tracker() {
     flip = (c.period % 2 === 0) !== firstLeft
   useEffect(() => {
     tapped.current = null
+    clearDigits()
     mark(null)
     pick(null)
     setPeriod(0)
@@ -595,16 +620,69 @@ export function Tracker() {
     if (!latest || !e.seq || (latest.seq && e.seq > latest.seq)) return e
     return latest
   }, undefined)
+  const credits = useQuickCredit(direct, saveFailed)
+  const recent = credits.target?.play
+  const role = recent ? creditRole(recent) : null
+  const [gridMode, setGridMode] = useState(localStorage.jerseyLayout ?? 'auto')
+  const grid = gridMode === 'grid' || (gridMode === 'auto' && quick && skaters.length > 5)
+  function nextPlay() {
+    credits.clear()
+    clearDigits()
+    tapped.current = null
+    pick(null)
+    mark(null)
+  }
   function selectPlayer(id: string | null) {
+    clearDigits()
+    tapped.current = null
+    if (id && credits.apply(id)) return
+    credits.clear()
     sideTo('us')
     pick(who === id ? null : id)
   }
+  const jerseyHint = partial
+    ? '#' + partial + '…'
+    : recent
+      ? role === 'Player'
+        ? recent.type + ' · Tap #'
+        : role === 'Scorer'
+          ? 'Goal · Scorer'
+          : role === 'Goalie'
+            ? 'Save · Goalie'
+            : role + ' · Tap #'
+      : who
+        ? 'Next · #' + player(who)?.number
+        : quick
+          ? 'Quick capture'
+          : 'Record event'
+  const credited = recent ? [recent.player, ...recent.helpers].filter(Boolean) : []
+  useEffect(() => {
+    function cancelCredit(ev: PointerEvent) {
+      if (
+        ev.target instanceof Element &&
+        ev.target.closest('.shirt-row, .picker, .skip-credit, .layout-choice, [aria-label="Player"]')
+      )
+        return
+      if (ev.target instanceof Element && ev.target.closest('.action, .map .rink')) return
+      credits.clear()
+      clearDigits()
+    }
+    document.addEventListener('pointerdown', cancelCredit, true)
+    return () => document.removeEventListener('pointerdown', cancelCredit, true)
+  }, [])
   const jerseys = skaters.map((p) => (
     <button
       key={p.id}
       title={'#' + p.number + ' ' + p.name}
       aria-label={'Select #' + p.number + ' ' + p.name}
-      aria-pressed={who === p.id}
+      aria-pressed={who === p.id || credited.includes(p.id)}
+      data-credit={
+        credited.includes(p.id)
+          ? p.id === recent?.player
+            ? 'G'
+            : 'A' + ((recent?.helpers.indexOf(p.id) ?? -1) + 1)
+          : undefined
+      }
       className={active.has(p.id) ? 'on-ice' : ''}
       onClick={() => {
         selectPlayer(p.id)
@@ -626,6 +704,7 @@ export function Tracker() {
       strength,
       xy: location ? normalize(location, (team === 'them') !== flip) : null,
       player: team === 'us' && type !== 'Save' ? who : null,
+      ...(type === 'Save' && team === 'them' && who ? { goalie: who } : {}),
       helpers: [],
       ice,
       removed: false,
@@ -635,16 +714,19 @@ export function Tracker() {
     return play
   }
   function reset() {
-    digits.current.key = ''
+    clearDigits()
     mark(null)
     pick(null)
     setRedo([])
   }
   function commitLive(e: Play, base = 0) {
     const change = localStorage.autoClock === 'off' ? undefined : clockForPlay(c, e)
-    return room.commit(e, base, change)
+    const op = uid()
+    credits.watch(e, base + 1, op)
+    return room.commit(e, base, change, op)
   }
   function saveFailed() {
+    credits.clear()
     tapped.current = null
     notify('Could not save to this device. Check available storage.')
   }
@@ -660,7 +742,9 @@ export function Tracker() {
     press.current = null
     if (!direct || ev.button !== 0 || skip) return
     const point = cursor(ev)
+    finishNumber()
     if (rinkMode === 'Mark only' || ev.shiftKey) {
+      credits.clear()
       tapped.current = null
       mark(point)
       return
@@ -673,17 +757,19 @@ export function Tracker() {
       tapped.current = null
       // An instant shot is durable even if the page is closed before a second tap.
       // Upgrade that exact event in place, including when its first write is still queued.
-      void prior.saved.then(() => commitLive({ ...prior.play, type: 'Goal' }, 1)).catch(saveFailed)
+      void commitLive({ ...prior.play, type: 'Goal' }, 1).catch(saveFailed)
     } else {
-      const saved = commitLive(play)
-      tapped.current = { ...next, saved }
-      void saved.catch(saveFailed)
+      tapped.current = next
+      void commitLive(play).catch(saveFailed)
     }
     sideTo(play.side)
     reset()
   }
   function record(type: Play['type'], result?: Play['result'], minutes?: number) {
     if (!canWrite) return
+    finishNumber()
+    credits.clear()
+    tapped.current = null
     const e = draft(type)
     const details = () => modal('Record ' + type.toLowerCase(), <Editor value={e} base={0} done={reset} />)
     if (type === 'Observation') return details()
@@ -775,19 +861,52 @@ export function Tracker() {
     )
   }
   function undo() {
-    tapped.current = null
+    nextPlay()
     if (last) {
       void room.commit({ ...payload(last), removed: true }, last.rev)
       setRedo([...redo, last.id])
     }
   }
   function restore() {
-    tapped.current = null
+    nextPlay()
     const p = events.find((e) => e.id === redo.at(-1))
     if (p) {
       void room.commit({ ...payload(p), removed: false }, p.rev)
       setRedo(redo.slice(0, -1))
     }
+  }
+  function finishNumber() {
+    const number = digits.current.key
+    if (!number) return
+    const p = skaters.find((p) => p.number === Number(number))
+    clearDigits()
+    if (p && credits.active.current) credits.apply(p.id)
+  }
+  function enterDigit(key: string) {
+    const number = (Date.now() - digits.current.when < 800 ? digits.current.key : '') + key
+    clearDigits()
+    const p = skaters.find((p) => p.number === Number(number))
+    const ambiguous =
+      number.length === 1 && skaters.some((p) => p.number > 9 && String(p.number).startsWith(number))
+    if (credits.active.current) {
+      if (p && !ambiguous) {
+        credits.apply(p.id)
+        return
+      }
+      if (!ambiguous) return
+      previewNumber(number)
+    } else {
+      sideTo('us')
+      pick(p?.id ?? null)
+      if (!ambiguous) return
+      if (!p) previewNumber(number)
+    }
+    const target = credits.active.current
+    const timer = window.setTimeout(() => {
+      if (target && credits.active.current === target) finishNumber()
+      else clearDigits()
+    }, 600)
+    digits.current = { key: number, when: Date.now(), timer }
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -812,20 +931,21 @@ export function Tracker() {
         return
       }
       if (/^\d$/.test(e.key)) {
-        const number = (Date.now() - digits.current.when < 1000 ? digits.current.key : '') + e.key
-        digits.current = { key: number.length === 2 ? '' : number, when: Date.now() }
-        const p = skaters.find((p) => p.number === Number(number))
-        sideTo('us')
-        pick(p?.id ?? null)
+        enterDigit(e.key)
         return
       }
-      digits.current.key = ''
       if (e.key === 'Escape') {
-        mark(null)
-        pick(null)
+        nextPlay()
         return
       }
+      if (e.key === 'Enter' && digits.current.key) {
+        e.preventDefault()
+        finishNumber()
+        return
+      }
+      finishNumber()
       if (e.key === '[' || e.key === ']') {
+        credits.clear()
         sideTo(e.key === '[' ? 'us' : 'them')
         pick(null)
         return
@@ -856,6 +976,7 @@ export function Tracker() {
                     mark(null)
                     localStorage.rinkMode = e.target.value
                     changeRinkMode(e.target.value as RinkMode)
+                    e.target.blur()
                   }}
                 >
                   {rinkModes.map((m) => (
@@ -931,9 +1052,35 @@ export function Tracker() {
               <span className={flip ? 'rival' : 'own'}>{flip ? g.rival : t.name}</span>
             </div>
           </div>
-          <div className="panel actions">
+          <div
+            className={
+              'panel actions' +
+              (grid ? ' grid-numbers' : '') +
+              (grid && skaters.length > 12 ? ' full-roster' : '')
+            }
+          >
             <header>
-              <h2>{quick ? 'Quick capture' : 'Record event'}</h2>
+              <h2 aria-live="polite" className={'credit-label' + (recent ? ' credit-open' : '')}>
+                {jerseyHint}
+              </h2>
+              {(recent || who) && (
+                <button className="skip-credit" title="Start next play (Esc)" onClick={nextPlay}>
+                  Next
+                </button>
+              )}
+              {!!skaters.length && (
+                <button
+                  className="layout-choice square"
+                  title={grid ? 'Show player names' : 'Show jersey grid'}
+                  onClick={() => {
+                    const layout = grid ? 'names' : 'grid'
+                    localStorage.jerseyLayout = layout
+                    setGridMode(layout)
+                  }}
+                >
+                  {grid ? <List /> : <Grid3x3 />}
+                </button>
+              )}
               <select
                 aria-label="Tracking mode"
                 value={mode}
@@ -942,6 +1089,7 @@ export function Tracker() {
                   localStorage[phone ? 'phoneMode' : 'mode'] = value
                   prefer({ ...preferences, [phone ? 'phone' : 'desk']: value })
                   setPeriod(0)
+                  e.target.blur()
                 }}
               >
                 {modes.map((m) => (
@@ -991,6 +1139,7 @@ export function Tracker() {
                     aria-pressed={side === k}
                     title={k === 'us' ? t.name + ' ( [ )' : g.rival + ' ( ] )'}
                     onClick={() => {
+                      credits.clear()
                       sideTo(k)
                       pick(null)
                     }}
@@ -1004,11 +1153,11 @@ export function Tracker() {
                 aria-label="Player"
                 value={who || ''}
                 onChange={(e) => {
-                  sideTo('us')
-                  pick(e.target.value || null)
+                  selectPlayer(e.target.value || null)
+                  e.target.blur()
                 }}
               >
-                <option value="">Select player</option>
+                <option value="">{role ?? 'Select player'}</option>
                 {roster.map((p) => (
                   <option key={p.id} value={p.id}>
                     #{p.number} {p.name}
@@ -1018,7 +1167,10 @@ export function Tracker() {
               <select
                 aria-label="Strength"
                 value={strength}
-                onChange={(e) => setStrength(e.target.value as Play['strength'])}
+                onChange={(e) => {
+                  setStrength(e.target.value as Play['strength'])
+                  e.target.blur()
+                }}
               >
                 {strengths.map((k) => (
                   <option key={k}>{k}</option>
@@ -1027,15 +1179,22 @@ export function Tracker() {
             </div>
             {!!skaters.length && (
               <div className="shirt-row">
-                <button
-                  className="shirts-toggle"
-                  title="Choose player by number"
-                  onClick={() => modal('Choose player', <div className="shirts picker">{jerseys}</div>)}
-                >
-                  <Users />
-                  {who ? '#' + player(who)?.number : 'Player'}
-                </button>
-                <div className="shirts strip">{jerseys}</div>
+                {!grid && (
+                  <button
+                    className="shirts-toggle"
+                    title="Choose player by number"
+                    onClick={() =>
+                      modal(
+                        recent ? jerseyHint : 'Choose player',
+                        <div className="shirts picker">{jerseys}</div>,
+                      )
+                    }
+                  >
+                    <Users />
+                    {who ? '#' + player(who)?.number : 'Player'}
+                  </button>
+                )}
+                <div className={grid ? 'shirts jersey-grid' : 'shirts strip'}>{jerseys}</div>
               </div>
             )}
             <div className="buttons">
@@ -1064,7 +1223,9 @@ export function Tracker() {
               )}
             </div>
             {!quick && (
-              <small className="keyhint">Type a jersey number · [ / ] team · Space clock · Esc clear</small>
+              <small className="keyhint">
+                Type a jersey before or after an action · [ / ] team · Space clock · Esc next
+              </small>
             )}
             {quick && (
               <div className="receipt">
@@ -1085,13 +1246,17 @@ export function Tracker() {
                         {last.minutes ? ' · ' + last.minutes + ' min' : ''}
                       </b>
                       <small>
-                        {last.player
-                          ? '#' + player(last.player)?.number
+                        {last.player || last.goalie
+                          ? '#' + player(last.goalie ?? last.player)?.number
                           : actor(last) === 'us'
                             ? t.name
                             : g.rival}{' '}
                         · P{last.period} {mmss(last.clock)}
-                        {last.type === 'Goal' && last.side === 'us' && roster.length ? ' · Assists' : ''}
+                        {last.type === 'Goal' && last.side === 'us' && roster.length
+                          ? last.helpers.length
+                            ? ' · A ' + last.helpers.map((id) => '#' + player(id)?.number).join(' / ')
+                            : ' · Assists'
+                          : ''}
                       </small>
                     </>
                   ) : (
