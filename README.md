@@ -2,6 +2,10 @@
 
 Private hockey tracking, scouting and analysis on Cloudflare. A React and TypeScript PWA talks to a single Hono Worker. D1 stores the authoritative records, and a SQLite-backed GameRoom coordinates each game. No production Node process is required.
 
+## Account access
+
+Sign in with your RinkIQ username and password. The first time, open the private setup link from your team owner and choose a password with at least 15 characters. There is no public registration. Change your password in Settings. Staging and production accounts are independent. See [Operations](docs/operations.md) for invitation and recovery details.
+
 ## Run locally
 
 Use Node 24 or newer and npm. Install a local Chrome browser for the end-to-end test.
@@ -13,7 +17,7 @@ npm run seed
 npm run dev
 ```
 
-Open [the local tracker](http://127.0.0.1:5173). The optional seed adds a clearly marked fictional 13-game season. Skip it to start empty. The CLI uses a generated, ignored local database UUID. Local tools emulate a manager on loopback only. Keep real student records off this development server.
+Open [the local tracker](http://127.0.0.1:5173). The optional seed adds a clearly marked fictional 13-game season. Skip it to start empty. The CLI uses a generated, ignored local database UUID. Sign in as `manager` using the randomly generated development password in `.cloudflare/local-password`. This local fixture is separate from remote accounts. Keep real student records off this development server.
 
 - Run `npm run verify` for strict type checking, tests in Node and Miniflare, and the Vite build.
 - Run `npm run browser` after migration and seeding to exercise the built service worker in headless Chrome. It records a synthetic shot and undoes it, so use a disposable synthetic season. It also prints a season PDF in memory and checks each page at three widths.
