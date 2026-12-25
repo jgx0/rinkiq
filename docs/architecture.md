@@ -2,7 +2,7 @@
 
 ## Request path
 
-Workers Static Assets serves a public React/Vite sign-in shell. Every private API request, including a WebSocket upgrade, requires a valid host-only session cookie. Hono validates the opaque token against the session digest, expiry and credential version in D1 before resolving team permissions. A separate SQLite-backed PasswordGate object performs scrypt verification, serializes password changes and tracks per-account failures. A native rate limit binding gates requests by IP. The browser never receives the verifier. Sign-in uses no external identity provider.
+Workers Static Assets serves a public React/Vite sign-in shell. Every private API request, including a WebSocket upgrade, requires a valid host-only session cookie. Hono validates the opaque token against the session digest, expiry and credential version in D1 before resolving team permissions. A separate SQLite-backed PasswordGate object performs scrypt verification, serializes password changes and tracks per-account failures. Cloudflare limits sign-in attempts by IP. Each signed-in user has a separate request allowance for live event and clock writes so reads cannot interrupt capture. On a temporary rate limit the game queues changes locally and retries automatically. The browser never receives the verifier. Sign-in uses no external identity provider.
 
 Each game maps to a single SQLite-backed GameRoom export. HTTPS mutations enter the room after the same membership checks as socket upgrades. The room serializes changes, rejects stale base revisions and notifies hibernating sockets after D1 commits. Reconnection uses a cursor into durable revision history. The clock is a remaining duration anchored to server time. No per-second server tick is needed.
 

@@ -129,6 +129,9 @@ export function useRoom(user: string, g: Game, lane: string) {
       ws: WebSocket | undefined,
       retry: number,
       working = false,
+      refreshingAfterWrites = false,
+      cooldown: number | undefined,
+      retryDelay = 6000,
       more = false
     let problem = ''
     let s: Snapshot = { events: [], clock: g, cursor: 0, last: 0, offset: 0 }
@@ -145,6 +148,7 @@ export function useRoom(user: string, g: Game, lane: string) {
         })
     }
     async function sync() {
+      if (cooldown !== undefined || !active) return
       if (working) {
         more = true
         return
@@ -160,6 +164,7 @@ export function useRoom(user: string, g: Game, lane: string) {
             return
           }
           problem = ''
+          refreshingAfterWrites = true
           for (const { job, id } of await pending(key)) {
             if (!active) break
             try {
@@ -193,22 +198,34 @@ export function useRoom(user: string, g: Game, lane: string) {
               throw e
             }
           }
+          refreshingAfterWrites = false
           for (;;) {
             const b = await api(path + 'events?after=' + s.cursor)
             s = { ...merge(s, b.events), last: Date.now(), offset: b.now - Date.now(), clock: b.clock }
             await d.put('cache', s, key)
             if (b.events.length < 200) break
           }
+          retryDelay = 6000
           if (active) setOnline(true)
           await display()
         })
       } catch (e) {
         if (active) {
           setOnline(false)
-          if (e instanceof ApiError) problem = e.message
+          if (e instanceof ApiError && e.status === 429) {
+            // Keep accepting and crediting plays locally. A temporary backoff
+            // requires no review, and the same operation IDs will be replayed.
+            problem = ''
+            cooldown = window.setTimeout(() => {
+              cooldown = undefined
+              void sync()
+            }, retryDelay)
+            retryDelay = Math.min(30000, retryDelay * 2)
+          } else if (e instanceof ApiError) problem = e.message
           await display()
         }
       } finally {
+        refreshingAfterWrites = false
         working = false
         if (active && more) {
           more = false
@@ -241,7 +258,8 @@ export function useRoom(user: string, g: Game, lane: string) {
       ws.onmessage = (msg) => {
         const b = JSON.parse(msg.data)
         setPeople(b.people)
-        if (b.refresh || b.seq > s.cursor) void sync()
+        // Every upload pass already pulls all changes after its last write.
+        if (!refreshingAfterWrites && (b.refresh || b.seq > s.cursor)) void sync()
       }
       ws.onclose = () => {
         if (active) {
@@ -279,6 +297,7 @@ export function useRoom(user: string, g: Game, lane: string) {
       active = false
       clearInterval(timer)
 
+      clearTimeout(cooldown)
       clearTimeout(retry)
       ws?.close()
       for (const [k, v] of Object.entries(listeners)) window.removeEventListener(k, v)

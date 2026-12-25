@@ -37,8 +37,11 @@ app.post('/auth/logout', logout)
 app.use('*', async (c, next) => {
   const session = await identity(c)
   if (!session) return c.json({ error: 'Sign in to RinkIQ.' }, 401)
-  if (!(await c.env.LIMIT.limit({ key: session.user })).success)
-    return c.json({ error: 'Too many requests' }, 429)
+  // Reserve a separate per-user budget for capture. Feed refreshes, reports and
+  // other devices reading the game must not crowd out live writes or offline replay.
+  const capture = c.req.method === 'POST' && /^\/api\/t\/[^/]+\/g\/[^/]+\/(events|clock)$/.test(c.req.path)
+  const key = (capture ? 'capture:' : 'api:') + session.user
+  if (!(await c.env.LIMIT.limit({ key })).success) return c.json({ error: 'Too many requests' }, 429)
   c.set('user', session.user)
   c.set('username', session.username)
   c.set('expires', session.expires)
