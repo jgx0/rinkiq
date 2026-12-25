@@ -1,0 +1,54 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { clockForPlay, locate, sameAttempt, shootingSide, type RinkTap } from '../src/shared/capture'
+import type { Clock, Play } from '../src/shared/types'
+
+const play: Play = {
+  type: 'Shot',
+  period: 1,
+  clock: 483,
+  id: 'shot-1',
+  player: 'p',
+  side: 'us',
+  strength: '5v4',
+  ice: ['p', 'q'],
+  xy: null,
+  helpers: [],
+  removed: false,
+}
+
+test('Both attacking directions and long shots retain correct coordinates and attribution', () => {
+  const home = locate(play, [0.875, 0.25], false, 'Auto team')
+  const away = locate(play, [0.125, 0.75], false, 'Auto team')
+  assert.deepEqual(home.xy, away.xy)
+  assert.equal(home.player, 'p')
+  assert.equal(away.side, 'them')
+  assert.equal(away.player, null)
+  assert.deepEqual(locate(play, [0.125, 0.75], true, 'Auto team'), home)
+  assert.deepEqual(locate(play, [0.875, 0.25], true, 'Auto team'), away)
+  assert.equal(shootingSide(0.5, true, 'them', 'Auto team'), 'them')
+  assert.equal(shootingSide(0.5, false, 'us', 'Auto team'), 'us')
+  assert.deepEqual(locate(play, [0.125, 0.75], false, 'Use team'), { ...play, xy: [0.125, 0.75] })
+  assert.equal(shootingSide(0.99, false, 'them', 'Mark only'), 'them')
+})
+test('Double taps tolerate finger movement but separate quick attempts, direction changes and clock periods', () => {
+  const first: RinkTap = { play, point: [0.8, 0.58], when: 650, flip: false }
+  const match = (next: Partial<RinkTap>) => sameAttempt(first, { ...first, when: 820, ...next }, 345, 147)
+  assert.ok(match({ point: [0.79, 0.62] }))
+  assert.equal(match({ point: [0.68, 0.42] }), false)
+  assert.equal(match({ when: 1001 }), false)
+  assert.equal(match({ play: { ...play, side: 'them' } }), false)
+  assert.equal(match({ play: { ...play, period: 2 } }), false)
+  assert.equal(match({ flip: true }), false)
+})
+test('Live clock follows faceoff and whistle events only, including the first tap time', () => {
+  const clock: Clock = { status: 'Live', remaining: 600, running: 1, period: 1, rev: 3, anchor: 1 }
+  assert.equal(clockForPlay(clock, play), undefined)
+  assert.equal(clockForPlay(clock, { ...play, type: 'Faceoff' }), undefined)
+  assert.equal(clockForPlay({ ...clock, running: 0 }, { ...play, type: 'Faceoff' })?.running, 1)
+  for (const type of ['Goal', 'Penalty'] as const) {
+    assert.deepEqual(clockForPlay(clock, { ...play, type }), { ...clock, running: 0, remaining: 483 })
+    assert.equal(clockForPlay({ ...clock, status: 'Final' }, { ...play, type }), undefined)
+    assert.equal(clockForPlay(clock, { ...play, period: 2, type }), undefined)
+  }
+})

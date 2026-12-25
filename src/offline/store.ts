@@ -297,8 +297,12 @@ export function useRoom(user: string, g: Game, lane: string) {
     await tx.done
     sync()
   }
-  async function commit(data: Play, base = 0) {
-    await enqueue({ key, action: { op: uid(), base, data } })
+  async function commit(data: Play, base = 0, change?: Clock) {
+    // Preserve event-before-clock ordering across offline reloads and rapid corrections.
+    const tx = (await db()).transaction('outbox', 'readwrite')
+    void tx.store.add({ key, action: { op: uid(), base, data } })
+    if (change) void tx.store.add({ key, clock: { ...change, anchor: Date.now() + view.offset } })
+    await tx.done
     sync()
   }
   async function clock(c: Clock) {
