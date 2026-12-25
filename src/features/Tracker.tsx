@@ -27,7 +27,7 @@ import {
   Activity,
 } from 'lucide-react'
 import { useApp } from '../frontend/context'
-import { Crest, Rink } from '../components/Rink'
+import { Rink } from '../components/Rink'
 import {
   type Entry,
   type Point,
@@ -138,9 +138,7 @@ export function Score({ controls = true }: { controls?: boolean }) {
       <div className={'club ' + (away ? 'away' : '')}>
         {t.logo && !away ? (
           <img width="60" src={'/api/t/' + t.id + '/files/' + t.logo} alt="" />
-        ) : (
-          <Crest size={68} away={away} />
-        )}
+        ) : null}
         <div>
           <small>{!!g.home !== away ? 'Home' : 'Away'}</small>
           <strong>{away ? g.rival : t.name}</strong>

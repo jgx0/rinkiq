@@ -68,7 +68,6 @@ export function SignIn() {
     <div className="welcome auth-screen">
       <section className="auth-card">
         <div className="brand">
-          <img src="/mark.svg" width="35" alt="" />
           Rink<span>IQ</span>
         </div>
         <div>

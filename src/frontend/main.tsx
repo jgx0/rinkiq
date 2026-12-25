@@ -29,7 +29,6 @@ import { type Me, type Workspace, type Game, type Team, time } from '../shared/t
 import { SignIn, setup } from '../features/SignIn'
 import { api, ApiError, cached, logout, useRoom } from '../offline/store'
 import { Context } from './context'
-import { Crest } from '../components/Rink'
 import { Tracker } from '../features/Tracker'
 const Management = lazy(() => import('../features/Management'))
 const Analysis = lazy(() => import('../features/Analysis'))
@@ -60,7 +59,6 @@ const icons = [
 function Logo() {
   return (
     <div className="brand">
-      <img src="/mark.svg" width="33" alt="" />
       Rink<span>IQ</span>
     </div>
   )
@@ -381,7 +379,7 @@ function Shell(
         <aside className={drawer ? 'show' : ''}>
           <Logo />
           <div className="teamselect">
-            {t.logo ? <img src={access + t.logo} width="34" alt="" /> : <Crest size={36} />}
+            {t.logo ? <img src={access + t.logo} width="34" alt="" /> : null}
             <div>
               <b>{t.name}</b>
               <small>{t.synthetic ? 'Synthetic season' : 'Team workspace'}</small>
@@ -449,35 +447,21 @@ function Shell(
             )}
             <div className="spacer" />
             <button
-              className={'sync ' + (!room.online ? 'warning' : '')}
+              className={'sync ' + (!room.online || room.problem ? 'warning' : '')}
+              title="Synchronization details"
               onClick={() => modal('Synchronization', <Sync />)}
             >
-              {room.online ? <CloudCheck size={19} /> : <CloudOff size={19} />}
-              {!room.online
-                ? 'Offline'
-                : room.count
-                  ? room.count + ' pending'
-                  : room.loaded
-                    ? 'Synced'
-                    : 'Online'}
+              {room.problem ? <CircleAlert /> : room.online ? <CloudCheck /> : <CloudOff />}
+              {room.problem ? 'Review' : !room.online ? 'Offline' : 'Online'}
             </button>
             <button className="theme" aria-label="Change theme" onClick={toggle}>
               {theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
             </button>
           </div>
-          {(!room.online || room.problem || room.count > 0) && (
-            <div className="banner">
-              <CircleAlert size={16} />
-              {room.problem || (!room.online ? 'Offline · saved on this device' : 'Synchronizing')} ·{' '}
-              {room.count} pending<button onClick={room.sync}>Retry</button>
-              {room.problem && room.count > 0 && <button onClick={room.discard}>Discard first</button>}
-            </div>
-          )}
           <div className="content">
             <Suspense fallback={<p>Loading…</p>}>
               {noGame ? (
                 <div className="panel empty">
-                  <Crest size={88} />
                   <h2>Get ready for your first game</h2>
                   <p>Add a roster and schedule a game for {t.name}.</p>
                   <div className="row">
@@ -531,6 +515,8 @@ function Sync() {
   const { room, lane, setLane } = useApp()
   return (
     <div className="stack">
+      {room.problem && <p role="alert">{room.problem}</p>}
+      {!room.online && <p>Offline. Changes stay on this device until you reconnect.</p>}
       <p>
         {room.count} pending · Last sync{' '}
         {room.last ? new Date(room.last).toLocaleTimeString() : 'unavailable'}
@@ -547,8 +533,9 @@ function Sync() {
         </select>
       </label>
       <button onClick={room.sync}>
-        <RefreshCw /> Sync now
+        <RefreshCw /> {room.problem || !room.online ? "Retry" : "Sync now"}
       </button>
+      {!!room.problem && room.count > 0 && <button onClick={room.discard}>Discard first change</button>}
     </div>
   )
 }

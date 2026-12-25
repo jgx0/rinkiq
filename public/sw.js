@@ -1,5 +1,5 @@
 // Only app assets can enter Cache Storage. Private records belong to IndexedDB.
-const key = 'rink-shell-3'
+const key = 'rink-shell-4'
 async function asset(c, url) {
   const r = await fetch(url)
   if (!r.ok || r.redirected || r.type !== 'basic') throw Error('Asset unavailable')
@@ -13,7 +13,7 @@ self.addEventListener('install', (e) =>
       const html = await (await asset(c, '/')).text()
       const files = [...html.matchAll(/(?:href|src)="(\/assets\/[\w.-]+)"/g)].map((m) => m[1])
       if (!files.length) throw Error('Missing entry assets')
-      await Promise.all(['/mark.svg', '/manifest.webmanifest', ...files].map((s) => asset(c, s)))
+      await Promise.all(['/clipboard.svg', '/manifest.webmanifest', ...files].map((s) => asset(c, s)))
       for (const file of files.filter((s) => s.endsWith('.css'))) {
         const css = await (await c.match(file, { ignoreVary: true })).text()
         const fonts = [...css.matchAll(/(\/assets\/[\w.-]+\.woff2)/g)].map((m) => m[1])
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (e) => {
     e.request.method !== 'GET' ||
     !(
       u.pathname.startsWith('/assets/') ||
-      ['/', '/index.html', '/mark.svg', '/manifest.webmanifest'].includes(u.pathname)
+      ['/', '/index.html', '/clipboard.svg', '/manifest.webmanifest'].includes(u.pathname)
     )
   )
     return

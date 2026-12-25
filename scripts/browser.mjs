@@ -30,16 +30,23 @@ try {
   await feed.locator('button').first().waitFor()
   const total = async () => Number((await page.locator('.all').innerText()).match(/\d+/)?.[0])
   const initial = await total()
+  const syncDetails = async (count) => {
+    await page.locator('.sync').click()
+    await page.locator('dialog').getByText(new RegExp('^' + count + ' pending')).waitFor()
+    await page.getByLabel('Close',{exact:true}).click()
+  }
+  const position = async () => (await page.getByTitle('Shot',{exact:true}).boundingBox()).y
+  const startY = await position()
   await c.setOffline(true)
   await page.getByTitle('Shot', { exact: true }).click()
-  await page.locator('.banner').getByText('Retry').waitFor()
-  await page.waitForFunction(() => document.querySelector('.banner')?.textContent.includes('1 pending'))
+  assert.equal(await position(), startY)
+  await syncDetails(1)
   console.log('Queued one event offline')
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await page.waitForFunction(() => document.querySelector('.banner')?.textContent.includes('1 pending'))
+  await syncDetails(1)
   assert.equal(await total(), initial + 1)
   await c.setOffline(false)
-  await page.waitForFunction(() => document.querySelector('.sync')?.textContent.includes('Synced'))
+  await syncDetails(0)
   await page.reload()
   await feed.locator('button').first().waitFor()
   assert.equal(await total(), initial + 1)
@@ -49,7 +56,7 @@ try {
     (n) => document.querySelector('.all')?.textContent.includes(n + ' events'),
     initial,
   )
-  await page.waitForFunction(() => document.querySelector('.sync')?.textContent.includes('Synced'))
+  await syncDetails(0)
   await page.reload()
   await feed.locator('button').first().waitFor()
   assert.equal(await total(), initial)

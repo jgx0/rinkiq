@@ -197,7 +197,6 @@ form > button {
 .row,
 header,
 .bar,
-.banner,
 .recent {
   display: flex;
   align-items: center;
@@ -418,18 +417,12 @@ main {
   min-height: 31px;
   border-radius: 22px;
 }
-.warning,
-.banner {
+.sync { width: 94px; flex-shrink: 0; }
+.warning {
   background: #fff3d6;
   color: #895819;
 }
-.banner {
-  padding: 9px 25px;
-}
-.banner button {
-  background: #fff;
-  color: #644514;
-}
+@media (max-width:560px) { .sync {width: 70px} }
 .theme,
 .square {
   padding: 0;
@@ -458,30 +451,9 @@ main {
   display: grid;
   grid-template-columns: 1fr 21% 1fr;
   align-items: center;
-  background:
-    linear-gradient(110deg, #153273 0%, transparent 39%),
-    linear-gradient(290deg, #513034 0%, transparent 35%), #111e34;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+  background: #111e34;
   padding: 15px 3%;
   box-shadow: 0 3px 6px #101d3212;
-}
-.score:before,
-.score:after {
-  content: '';
-  position: absolute;
-  inset: -130% auto -100% -7%;
-  width: 35%;
-  background: repeating-linear-gradient(116deg, #fff0 0 25px, #fff1 26px, #fff0 27px 32px);
-  z-index: -1;
-  opacity: 0.6;
-  mask-image: linear-gradient(90deg, black, transparent);
-}
-.score:after {
-  right: -7%;
-  left: auto;
-  transform: scaleX(-1);
 }
 .club {
   display: flex;
@@ -876,7 +848,7 @@ dialog header button {
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  background: radial-gradient(ellipse at 30% 10%, #163370, #0e1728 72%);
+  background: #111e34;
   padding: 20px;
 }
 .welcome section {
@@ -1431,31 +1403,6 @@ th {
     color-scheme: light;
     print-color-adjust: exact;
   }
-}
-.auth-screen {
-  background:
-    radial-gradient(ellipse at 20% 5%, #1e438c 0%, transparent 56%), linear-gradient(125deg, #111f38, #0d1421);
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-}
-.auth-screen::before {
-  content: '';
-  position: absolute;
-  inset: -30% -20%;
-  pointer-events: none;
-  z-index: -1;
-  transform: rotate(-18deg);
-  background:
-    linear-gradient(
-      90deg,
-      transparent 33%,
-      #a2caff0b 33% 33.45%,
-      transparent 33.45% 66.5%,
-      #a2caff0b 66.5% 67%,
-      transparent 67%
-    ),
-    radial-gradient(circle at center, transparent 0 32vmax, #a2caff0b 32vmax 32.4vmax, transparent 32.4vmax);
 }
 .welcome .auth-card {
   width: min(416px, 100%);

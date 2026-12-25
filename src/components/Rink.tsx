@@ -1,52 +1,6 @@
 import { useId, type ReactNode, useState } from 'react'
 import type { Point, Play } from '../shared/types'
 import { normalize } from '../models/xg'
-export function Crest({
-  away = false,
-  size = 60,
-  color = 'var(--accent)',
-}: {
-  away?: boolean
-  size?: number
-  color?: string
-}) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
-      {away ? (
-        <g transform="translate(1 7)">
-          <path
-            d="M3 5L65 14 96 43 81 61 77 50 65 50 74 60 27 88 34 67 9 73 25 52 3 53 21 38 5 30 19 26Z"
-            fill="#101929"
-            stroke="white"
-            strokeWidth="4"
-          />
-          <path d="M6 6L64 15 88 37 59 30 53 38 27 20 45 23Z" fill="#ff7338" />
-          <path
-            d="M25 31L51 45 61 36 88 41 80 48 66 44 53 47 63 56 35 74 46 53 20 64 37 46 19 48 31 40Z"
-            fill="white"
-          />
-          <path d="M62 24L73 28 66 30Z" fill="white" />
-        </g>
-      ) : (
-        <g>
-          <path
-            d="M50 4L89 16 86 58Q83 78 50 95Q17 78 14 58L11 16Z"
-            fill="#101d35"
-            stroke="#fff"
-            strokeWidth="4"
-          />
-          <path d="M50 10L83 20 80 56Q78 73 50 88Q22 73 20 56L17 20Z" fill={color} />
-          <path d="M19 63L13 48 34 24 43 35 55 16 90 62Z" fill="#0a1830" />
-          <path
-            d="M8 62L34 30 43 42 55 22 92 64 72 53 56 36 60 52 52 47 37 66 40 53 34 41 24 56Z"
-            fill="#fff"
-          />
-          <path d="M24 61L38 51 30 65 48 58 55 52 78 64 56 62 45 69 62 67 50 79Z" fill="#64dbff" />
-        </g>
-      )}
-    </svg>
-  )
-}
 export const cursor = (e: { currentTarget: SVGSVGElement; clientX: number; clientY: number }): Point => {
   const r = e.currentTarget.getBoundingClientRect(),
     clamp = (x: number) => Math.max(0, Math.min(1, x))
@@ -128,9 +82,7 @@ export function Rink({
         <path d="M500 0V425" stroke={red} strokeWidth={7} />
         <path d="M500 0V425" stroke="white" strokeDasharray="4 8" strokeWidth="2" />
         <circle cx={500} cy={212.5} r="75" stroke={blue} strokeWidth="3" />
-        <g transform="translate(449 161)" opacity=".15">
-          <Crest size={102} />
-        </g>
+        <circle cx={500} cy={212.5} r="6" fill={blue} />
         {[0, 1].map((i) => (
           <g key={i} transform={i ? 'translate(1000 0) scale(-1 1)' : ''}>
             <path d="M375 0V425" stroke={blue} strokeWidth="8" />
